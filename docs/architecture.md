@@ -41,7 +41,7 @@ flowchart TB
 | `src/adapters/` | The real implementations: files, git, child processes, the terminal | `ports/`, `domain/`, `node:*` | providers |
 | `src/report/` | The HTML pages: a run's state, criteria, scope, steps and evidence, and the index of runs. Pure like `domain/`: it gets a run as data and returns a string, and its "what's next" line is `domain/next-step.ts`'s answer, so the page and `rei-relay run` never disagree | `domain/` | presentational components |
 | `src/app/` | The use cases: one function per command, built from domain decisions and port calls | `domain/`, `ports/`, `report/` | facade services |
-| `src/server/` | `rei-relay serve`: `routes.ts` turns a request into a response (pages, their versions, the live script, refusals), `serve.ts` is the HTTP glue | `app/`, `node:*` | routes and components, for the browser |
+| `src/server/` | `rei-relay serve`: `routes.ts` turns a request into a response (pages, their versions, the page's script, refusals), `actions.ts` the buttons' POSTs, `pairing.ts` the code and sessions, `serve.ts` the HTTP glue | `app/`, `node:*` | routes and components, for the browser |
 | `src/cli/` | Argument parsing, exit codes, and `compose.ts`, the one place that picks the real adapters | everything | routes and components, plus the app module's providers |
 
 ### The four rules
@@ -94,10 +94,16 @@ folder, wherever each person keeps their runs.
 
 A browser asks for `/run/KEY`. `server/routes.ts` checks the request is local and read-only, then
 calls `app/report.ts` `runPage`, which builds the run's data from its `RunStore` (the same
-snapshot `run` uses) and hands it to `report/run-page.ts`. The route adds one tag, `/live.js`,
+snapshot `run` uses) and hands it to `report/run-page.ts`. The route adds one tag, `/page.js`,
 with a hash of the page. Every two seconds the page asks `/run/KEY/version` for the hash of the
 page as it would be now, and reloads when it differs. No watcher and no state: a page is just
 the run's files, drawn again.
+
+A button is a POST to `server/actions.ts`, which checks the browser is paired and the request is
+serve's own, then calls `app/actions.ts`: `approveFromPage` (the run key typed, the file's hash
+unchanged, the gate the one `nextStep` waits for) or `startRun`, which starts `rei-relay run KEY`
+as a child process through the `Shell` port. The approval is written by the same
+`recordApproval` the terminal's `approve` uses.
 
 ## How a check knows it's stale
 
@@ -131,7 +137,7 @@ The same idea, with file times instead of history, covers approvals: a PLAN.md e
 | Add a setting | `domain/config.ts`: put the key in `USER_KEYS` or `PROJECT_KEYS`. A key that names a program or a command is the user's, never the project's: cloning a repo must not choose what runs on your machine |
 | Notify somewhere new | Usually a command in `RELAY_NOTIFY`; a built-in one goes in `adapters/terminal.ts` |
 | Change a page | `src/report/`: `view.ts` reads the run, `run-page.ts` and `index-page.ts` draw it, `text.ts` holds its words in each language |
-| Add to `serve` (a route, later a button) | `src/server/routes.ts`, calling an `app/` function, so the page and the command do the same thing. A button that changes a run goes through the same use case and the same gate as the command: an approval stays a person's, at a terminal |
+| Add to `serve` (a route, a button) | A route in `src/server/routes.ts`, a button in `src/server/actions.ts`, both calling an `app/` function, so the page and the command do the same thing. What a page offers comes from `app/actions.ts` `controlsFor`, which asks `nextStep`: a button never offers what the command wouldn't do. Anything that changes a run sits behind pairing |
 
 ## Testing
 

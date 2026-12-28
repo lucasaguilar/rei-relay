@@ -176,10 +176,35 @@ run:
 Everything an agent or a ticket wrote is escaped before the markdown is rendered, and only http(s)
 URLs become links, so text in a run can't run in your browser.
 
-`serve` is read-only and stays on your machine: it listens on 127.0.0.1 only, answers only GET,
-refuses a request that names any other host (so a website can't reach it by pointing a name at
-127.0.0.1), and its pages run no script but its own. It has no buttons yet: approving is still
-`rei-relay approve`, at a terminal.
+`serve` stays on your machine: it listens on 127.0.0.1 only, refuses a request that names any
+other host (so a website can't reach it by pointing a name at 127.0.0.1), and its pages run no
+script but its own.
+
+### Buttons: run and approve from the page
+
+Started at a terminal, `serve` prints a pairing code there:
+
+```
+rei-relay: serving http://127.0.0.1:7788/ (Ctrl-C to stop)
+rei-relay: buttons: pair your browser with the code shown at this terminal
+rei-relay: pairing code: K7QF-2MXD
+```
+
+Type it once in a run's page and that browser gets the buttons, for as long as `serve` runs.
+A page offers only what `rei-relay run` would do next:
+- **Run the next steps** starts `rei-relay run KEY`, its output in the run's `logs/run.log`. It
+  stops where the command stops: an approval, a failure, or the end. Stopping `serve` stops it.
+- **Approve the plan** (or the task) shows up when the run waits for it, with `PLAN.md` open
+  right above it. You type the run key, as at the terminal, and the approval is for the version
+  you read: if `PLAN.md` changed since the page showed it, the approval is refused until you
+  reload and read it again. `steps.tsv` records it as `by hand, in a paired browser`.
+
+Approving stays a person's: the code goes to the terminal itself, never to `serve`'s output, so
+an agent that starts `serve` (with no terminal, it gets a read-only page) or reads its output
+doesn't see it. Five wrong codes lock pairing until `serve` restarts. Every button is a POST that
+must come from `serve`'s own page (its `Origin`), carry JSON (a form on another site can't) and a
+paired browser's cookie (`HttpOnly`, `SameSite=Strict`). Like `approve`, this stops habits, not
+someone at your keyboard.
 
 ## Two kinds of source
 
