@@ -1,29 +1,62 @@
-// rei-relay serve: the report as a local page that follows the runs while they move. The HTTP
-// glue only: what each request gets is in routes.ts, and the pages are app/report.ts's.
+// rei-relay serve: the report as a local page that follows the runs while they move, and, for a
+// paired browser, the buttons. The HTTP glue only: what each request gets is in routes.ts.
 
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Context } from "../app/context.js";
-import { route, SECURITY_HEADERS } from "./routes.js";
+import type { ServerState } from "./actions.js";
+import { Pairing } from "./pairing.js";
+import { route, SECURITY_HEADERS, type Response } from "./routes.js";
 
 export interface ServeOptions {
   readonly port: number;
   readonly lang: string;
 }
 
+/** A button's request is a few bytes of JSON: anything bigger is not from our page. */
+const MAX_BODY = 16 * 1024;
+
+function readBody(req: IncomingMessage, done: (body: string | undefined) => void): void {
+  if (req.method !== "POST") return done("");
+  let body = "";
+  req.setEncoding("utf8");
+  req.on("data", (chunk: string) => {
+    body += chunk;
+    if (body.length > MAX_BODY) {
+      req.destroy();
+      done(undefined);
+    }
+  });
+  req.on("end", () => done(body));
+}
+
 /** Listens on 127.0.0.1 only: the runs hold your code and your tickets, not the network's. */
 export function serve(ctx: Context, options: ServeOptions): Server {
-  let port = options.port;
+  // Buttons only for a person at this terminal: the code goes to the terminal itself, never to
+  // stdout, so a process that started serve and reads its output doesn't get it.
+  const pairing = ctx.approver.hasTerminal() ? new Pairing() : undefined;
+  const state: { -readonly [K in keyof ServerState]: ServerState[K] } = {
+    port: options.port, lang: options.lang, pairing, running: new Set(),
+  };
   const server = createServer((req, res) => {
-    let answer;
-    try {
-      answer = route(ctx, { method: req.method ?? "", url: req.url ?? "/", host: req.headers.host }, options.lang, port);
-    } catch (e) {
-      // One broken run must not take the server down for the others.
-      answer = { status: 500, type: "text/plain; charset=utf-8", body: `rei-relay: ${(e as Error).message}\n` };
-    }
-    res.writeHead(answer.status, { ...SECURITY_HEADERS, "Content-Type": answer.type });
-    res.end(req.method === "HEAD" ? undefined : answer.body);
+    readBody(req, (body) => {
+      let answer: Response;
+      if (body === undefined) answer = { status: 413, type: "text/plain; charset=utf-8", body: "too big\n" };
+      else {
+        try {
+          answer = route(ctx, {
+            method: req.method ?? "", url: req.url ?? "/", host: req.headers.host, origin: req.headers.origin,
+            cookie: req.headers.cookie, contentType: req.headers["content-type"], body,
+          }, state);
+        } catch (e) {
+          // One broken run must not take the server down for the others.
+          answer = { status: 500, type: "text/plain; charset=utf-8", body: `rei-relay: ${(e as Error).message}\n` };
+        }
+      }
+      if (res.headersSent || res.destroyed) return;
+      res.writeHead(answer.status, { ...SECURITY_HEADERS, ...answer.headers, "Content-Type": answer.type });
+      res.end(req.method === "HEAD" ? undefined : answer.body);
+    });
   });
   server.on("error", (e: NodeJS.ErrnoException) => {
     ctx.output.err(
@@ -32,8 +65,14 @@ export function serve(ctx: Context, options: ServeOptions): Server {
     process.exitCode = 1;
   });
   server.listen(options.port, "127.0.0.1", () => {
-    port = (server.address() as AddressInfo).port; // --port 0 picks a free one
-    ctx.output.out(`rei-relay: serving http://127.0.0.1:${port}/ (read-only; Ctrl-C to stop)`);
+    state.port = (server.address() as AddressInfo).port; // --port 0 picks a free one
+    ctx.output.out(`rei-relay: serving http://127.0.0.1:${state.port}/ (Ctrl-C to stop)`);
+    if (pairing) {
+      ctx.output.out("rei-relay: buttons: pair your browser with the code shown at this terminal");
+      ctx.approver.tell(`rei-relay: pairing code: ${pairing.code}\n`);
+    } else {
+      ctx.output.out("rei-relay: read-only: not started at a terminal, so no buttons");
+    }
   });
   return server;
 }

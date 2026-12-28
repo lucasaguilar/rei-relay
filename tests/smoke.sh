@@ -386,11 +386,63 @@ echo "more notes" >>"$T/runs/HAPPY/NOTES.md"
 check "... and different once a run file changed" '[[ "$(curl -s "$URL/run/HAPPY/version")" != "$V1" ]]'
 check "an unknown run is a 404" '[[ "$(get "$URL/run/NOPE")" == 404 ]]'
 check "a run key is never a path" '[[ "$(get "$URL/run/..%2F..%2Fetc%2Fpasswd")" == 404 ]] && ! grep -q "root:" "$T/body"'
-check "serve changes nothing: anything but GET is refused" '[[ "$(get -X POST "$URL/")" == 405 ]]'
+check "serve without a terminal has no buttons, and refuses every POST" \
+  '! grep -q "data-action" "$T/body" && [[ "$(get -X POST -H "Origin: $URL" -H "Content-Type: application/json" -d "{}" "$URL/pair")" == 403 ]] && grep -q "buttons are off" "$T/body"'
+check "... and says so when it starts" 'grep -q "read-only: not started at a terminal" "$T/serve.out"'
 check "a request naming another host is refused (DNS rebinding)" '[[ "$(get -H "Host: evil.example:$PORT" "$URL/")" == 403 ]]'
 "$RELAY" serve --port "$PORT" >"$T/serve2.out" 2>&1 || true
 check "a port in use is said plainly" 'grep -q "port $PORT is in use" "$T/serve2.out"'
 kill "$SERVE_PID" 2>/dev/null; wait "$SERVE_PID" 2>/dev/null || true
+
+echo "# serve's buttons: a paired browser, and a person's approval"
+"$RELAY" new PAGE --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null 2>&1
+for s in intake worktree analyze plan; do "$RELAY" step PAGE "$s" >/dev/null; done
+# serve inside a terminal (script gives it one); its stdout goes to a file, as when something captures it.
+# (macOS script writes its own file only at the end: what the terminal shows is read from its stdout.)
+(trap '' PIPE; sleep 60) | script -q /dev/null bash -c "'$RELAY' serve --port 0 >'$T/serve3.out' 2>&1" >"$T/tty.out" 2>&1 &
+for _ in $(seq 50); do grep -q "pairing code" "$T/tty.out" 2>/dev/null && break; sleep 0.1; done
+PORT="$(sed -n 's#.*http://127.0.0.1:\([0-9]*\)/.*#\1#p' "$T/serve3.out")"
+URL="http://127.0.0.1:$PORT"
+CODE="$(tr -d '\r' <"$T/tty.out" | sed -n 's/.*pairing code: //p')"
+JAR="$T/cookies"
+J=(-H "Origin: $URL" -H "Content-Type: application/json")
+act() { local path="$1" data="$2"; shift 2; get -X POST "${J[@]}" -b "$JAR" -c "$JAR" -d "$data" "$@" "$URL$path"; }
+check "the pairing code goes to the terminal, never to stdout" '[[ $CODE =~ ^[A-Z0-9]{4}-[A-Z0-9]{4}$ ]] && ! grep -q "$CODE" "$T/serve3.out"'
+check "an unpaired browser gets no buttons, only the pairing box" \
+  '[[ "$(get "$URL/run/PAGE")" == 200 ]] && grep -q "pair-code" "$T/body" && ! grep -q "data-action=\"approve\"" "$T/body"'
+check "a wrong code pairs nothing" '[[ "$(act /pair "{\"code\":\"AAAA-AAAA\"}")" == 403 ]] && ! grep -qs rei_relay_session "$JAR"'
+check "a request from another site is refused, even with the code (Origin)" \
+  '[[ "$(get -X POST -H "Origin: http://evil.example" -H "Content-Type: application/json" -d "{\"code\":\"$CODE\"}" "$URL/pair")" == 403 ]]'
+check "... and one without an Origin" '[[ "$(get -X POST -H "Content-Type: application/json" -d "{\"code\":\"$CODE\"}" "$URL/pair")" == 403 ]]'
+check "... and a form post, which another site could send" \
+  '[[ "$(get -X POST -H "Origin: $URL" -H "Content-Type: application/x-www-form-urlencoded" -d "code=$CODE" "$URL/pair")" == 415 ]]'
+check "a button before pairing is refused" '[[ "$(get -X POST "${J[@]}" -d "{\"gate\":\"plan\",\"key\":\"PAGE\"}" "$URL/run/PAGE/approve")" == 401 ]]'
+check "the right code pairs the browser, with an HttpOnly, SameSite cookie" \
+  '[[ "$(act /pair "{\"code\":\"$CODE\"}")" == 200 ]] && grep -qi "^set-cookie:.*HttpOnly.*SameSite=Strict" "$T/headers"'
+get -b "$JAR" "$URL/run/PAGE" >/dev/null
+HASH="$(sed -n 's/.*data-action="approve" data-gate="plan" data-hash="\([0-9a-f]*\)".*/\1/p' "$T/body")"
+check "a paired browser waiting on the plan gets the approve button, with PLAN.md open" \
+  '[[ -n $HASH ]] && grep -q "<details open><summary>[^<]*<span class=\"mut\">PLAN.md" "$T/body"'
+check "approving needs the run key typed" \
+  '[[ "$(act /run/PAGE/approve "{\"gate\":\"plan\",\"key\":\"NOPE\",\"hash\":\"$HASH\"}")" == 409 ]] && [[ ! -e $T/runs/PAGE/approved/plan ]]'
+check "... and approves only what the run waits for" \
+  '[[ "$(act /run/PAGE/approve "{\"gate\":\"task\",\"key\":\"PAGE\",\"hash\":\"$HASH\"}")" == 409 ]] && [[ ! -e $T/runs/PAGE/approved/task ]]'
+echo "- one more step" >>"$T/runs/PAGE/PLAN.md"
+check "... and only the PLAN.md you saw: one changed since is refused" \
+  '[[ "$(act /run/PAGE/approve "{\"gate\":\"plan\",\"key\":\"PAGE\",\"hash\":\"$HASH\"}")" == 409 ]] && grep -q "changed since" "$T/body" && [[ ! -e $T/runs/PAGE/approved/plan ]]'
+get -b "$JAR" "$URL/run/PAGE" >/dev/null
+HASH="$(sed -n 's/.*data-gate="plan" data-hash="\([0-9a-f]*\)".*/\1/p' "$T/body")"
+check "a paired browser approves the plan, recorded as a person's" \
+  '[[ "$(act /run/PAGE/approve "{\"gate\":\"plan\",\"key\":\"PAGE\",\"hash\":\"$HASH\"}")" == 200 ]] && [[ -f $T/runs/PAGE/approved/plan ]] && tail -1 "$T/runs/PAGE/steps.tsv" | grep -q "approve-plan.*pass.*paired browser"'
+get -b "$JAR" "$URL/run/PAGE" >/dev/null
+check "then it offers to run the next steps" 'grep -q "data-action=\"run\"" "$T/body"'
+check "Run starts rei-relay run" '[[ "$(act /run/PAGE/run "{}")" == 200 ]]'
+for _ in $(seq 100); do get -b "$JAR" "$URL/run/PAGE" >/dev/null; grep -q "is running" "$T/body" || break; sleep 0.2; done
+check "... which runs the steps, its output in logs/run.log" \
+  'grep -q "implement" "$T/runs/PAGE/steps.tsv" && grep -q "rei-relay: implement -> pass" "$T/runs/PAGE/logs/run.log"'
+for _ in 1 2 3 4; do act /pair "{\"code\":\"AAAA-AAAA\"}" >/dev/null; done
+check "five wrong codes lock pairing, even for the right code" '[[ "$(act /pair "{\"code\":\"$CODE\"}")" == 403 ]] && grep -q "too many wrong codes" "$T/body"'
+kill $(lsof -tiTCP:"$PORT" -sTCP:LISTEN) 2>/dev/null || true
 
 echo
 [[ $failures -eq 0 ]] && echo "all passed" || { echo "$failures failed"; exit 1; }

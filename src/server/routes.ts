@@ -1,20 +1,28 @@
 // What rei-relay serve answers, as a function from a request to a response, apart from the
-// HTTP glue so it can be read (and tested) on its own. Read-only: GET and HEAD, nothing else.
+// HTTP glue so it can be read on its own. GET draws pages; POST (actions.ts) is the buttons.
 
 import { createHash } from "node:crypto";
+import { controlsFor } from "../app/actions.js";
 import { Refusal, type Context } from "../app/context.js";
-import { indexPage, runPage } from "../app/report.js";
+import { indexPage, runPage, serverLinks } from "../app/report.js";
+import { post, type ServerState } from "./actions.js";
+import { PAGE_JS } from "./page-script.js";
 
 export interface Request {
   readonly method: string;
   readonly url: string;
   readonly host: string | undefined;
+  readonly origin?: string | undefined;
+  readonly cookie?: string | undefined;
+  readonly contentType?: string | undefined;
+  readonly body?: string;
 }
 
 export interface Response {
   readonly status: number;
   readonly type: string;
   readonly body: string;
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 // The pages hold every word an agent wrote, so nothing runs on them but our own script, and they
@@ -28,19 +36,6 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Cache-Control": "no-store",
 };
 
-// Every open page asks for its version every two seconds and reloads when it changed. Polling,
-// not a socket: it survives the server restarting, and a run's files change a few times a minute.
-const LIVE_JS = `(() => {
-  const me = document.currentScript, version = me.dataset.version, src = me.dataset.src;
-  setInterval(async () => {
-    try {
-      const r = await fetch(src, { cache: "no-store" });
-      if (r.ok && (await r.text()) !== version) location.reload();
-    } catch { /* the server is restarting: ask again next time */ }
-  }, 2000);
-})();
-`;
-
 const html = (body: string): Response => ({ status: 200, type: "text/html; charset=utf-8", body });
 const plain = (status: number, body: string): Response => ({ status, type: "text/plain; charset=utf-8", body: `${body}\n` });
 const versionOf = (page: string): string => createHash("sha1").update(page).digest("hex");
@@ -48,40 +43,43 @@ const versionOf = (page: string): string => createHash("sha1").update(page).dige
 const version = (page: string): Response => ({ status: 200, type: "text/plain; charset=utf-8", body: versionOf(page) });
 
 function live(page: string, versionUrl: string): string {
-  const tag = `<script src="/live.js" data-version="${versionOf(page)}" data-src="${versionUrl}" defer></script>`;
+  const tag = `<script src="/page.js" data-version="${versionOf(page)}" data-src="${versionUrl}" defer></script>`;
   return page.replace("</body>", `${tag}</body>`);
 }
 
 /** The hosts a browser on this machine sends: anything else is another site reaching in. */
 export const localHosts = (port: number): string[] => [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`];
 
-export function route(ctx: Context, req: Request, lang: string, port: number): Response {
+export function route(ctx: Context, req: Request, state: ServerState): Response {
   // DNS rebinding: a web page can point its own name at 127.0.0.1, but not change the Host it sends.
-  if (!req.host || !localHosts(port).includes(req.host)) return plain(403, "rei-relay serve answers only to this machine");
-  if (req.method !== "GET" && req.method !== "HEAD") return plain(405, "rei-relay serve is read-only");
-
+  if (!req.host || !localHosts(state.port).includes(req.host)) return plain(403, "rei-relay serve answers only to this machine");
   const path = new URL(req.url, "http://localhost").pathname;
-  if (path === "/live.js") return { status: 200, type: "text/javascript; charset=utf-8", body: LIVE_JS };
+  if (req.method === "POST") return post(ctx, req, path, state);
+  if (req.method !== "GET" && req.method !== "HEAD") return plain(405, "rei-relay serve takes GET, and POST from its own page");
+
+  if (path === "/page.js") return { status: 200, type: "text/javascript; charset=utf-8", body: PAGE_JS };
   if (path === "/" || path === "/version") {
-    const page = indexPage(ctx, lang);
+    const page = indexPage(ctx, state.lang);
     return path === "/" ? html(live(page, "/version")) : version(page);
   }
   const m = /^\/run\/([^/]+)(\/version)?$/.exec(path);
-  if (m) {
-    let key: string;
-    try {
-      key = decodeURIComponent(m[1] as string);
-    } catch {
-      return plain(400, "bad run key");
-    }
-    try {
-      // The key is only looked up in the index, never used as a path: /run/..%2F.. finds nothing.
-      const page = runPage(ctx, key, lang);
-      return m[2] ? version(page) : html(live(page, `/run/${encodeURIComponent(key)}/version`));
-    } catch (e) {
-      if (e instanceof Refusal) return plain(404, e.message);
-      throw e;
-    }
+  if (!m) return plain(404, "not found");
+  let key: string;
+  try {
+    key = decodeURIComponent(m[1] as string);
+  } catch {
+    return plain(400, "bad run key");
   }
-  return plain(404, "not found");
+  try {
+    // The key is only looked up in the index, never used as a path: /run/..%2F.. finds nothing.
+    // A read-only serve draws no buttons at all; a paired browser sees the ones that apply now.
+    const controls = state.pairing
+      ? controlsFor(ctx, key, state.pairing.knows(req.cookie), state.running.has(key))
+      : undefined;
+    const page = runPage(ctx, key, state.lang, serverLinks, controls);
+    return m[2] ? version(page) : html(live(page, `/run/${encodeURIComponent(key)}/version`));
+  } catch (e) {
+    if (e instanceof Refusal) return plain(404, e.message);
+    throw e;
+  }
 }
