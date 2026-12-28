@@ -47,6 +47,35 @@ Purple is you.
 Agents do the work and rei-relay decides what happens next. A step passes because of a file, an exit
 code or a test result, never because an agent says it is done.
 
+## What is checked, step by step
+
+Each step has two checks, both plain code with no model: a **gate** before it runs (fail it and
+nothing runs, nothing is recorded, and the message says what to do) and a **result** after it ran,
+taken from files and exit codes. Every agent step also fails when the agent exits non-zero, and an
+agent that writes nothing leaves no file behind, so an empty answer can't pass as one.
+
+| Step | Gate: it runs only if | Result: it passes only if |
+|---|---|---|
+| intake | `SOURCE.md` exists and isn't empty | `TASK.md` has an `## Acceptance criteria` section with at least one `- [ ]` criterion |
+| *approve task* | you are at a terminal and type the run's key | (needed only when `TASK.md` says `STATUS: draft`: criteria inferred, not taken from the source) |
+| worktree | the task is ready (`STATUS: ready`) or approved, and the run has no worktree yet | a new worktree and branch exist; the base commit is recorded |
+| analyze | `TASK.md` exists | `ANALYSIS.md`'s last `STATUS:` line is exactly `ready` (`blocked` waits for your answer; anything else fails) |
+| plan | the analysis passed (when the workflow has one) | `PLAN.md` lists at least one file, in backticks, under `## Files` |
+| *approve plan* | you are at a terminal and type the run's key | — |
+| implement | the plan is approved, and neither `TASK.md` nor `PLAN.md` changed after the approval | the agent exited 0: whether the code is right is for the next three steps |
+| verify | — | the run's verify command exits 0 in the worktree (`--verify`, `RELAY_VERIFY`, or for a Node project `npx tsc --noEmit && npm test`) |
+| scope | `PLAN.md` exists | something changed, and every changed file (from git, untracked ones too) is listed in the plan |
+| audit | verify and scope passed **after the last implement or fix**, and their last run passed; the auditor isn't the agent that wrote the code (unless the workflow allows it, as `local` does); the diff is under `RELAY_DIFF_MAX_CHARS` | `AUDIT.md`'s `VERDICT:` line is exactly `pass` |
+| fix | the last audit said `VERDICT: changes`, and no fix ran before: one round, then you | the agent exited 0, and then verify, scope and audit all run again |
+
+What these checks don't do is judge the work. Whether the criteria capture the ticket, whether
+the plan is a good one, and whether the code meets each criterion are still a model's opinion,
+or yours. rei-relay holds those opinions to fixed rules instead: the auditor gets the real diff and
+verify's real output, and the implementer's own report is marked as a claim, not as evidence. A
+`pass` comes from someone who didn't write the code, only after the tests ran on that exact
+code. And the two places where a person decides, the task and the plan, can't be signed off by
+an agent: approving needs a terminal, and agent shells have none.
+
 ## What each step runs
 
 Every agent call is headless: it reads a prompt, answers on stdout, and exits.
