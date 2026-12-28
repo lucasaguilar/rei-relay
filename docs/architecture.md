@@ -60,7 +60,7 @@ flowchart TB
 
 | File | Written by | What it is |
 |---|---|---|
-| `meta` | `new`, `worktree` | Append-only `KEY=value` lines; the last value of a key wins. The run's rules (verify, diff limit), its workflow and steps, its agents, its worktree and base commit, all fixed when they are decided |
+| `meta` | `new`, `worktree` | Append-only `KEY=value` lines; the last value of a key wins. The run's rules (verify, diff limit), its workflow and steps, its agents, its worktree and base commit, and `IGNORE`, the worktree folders its agents said are theirs (scope and the diff leave them out), all fixed when they are decided |
 | `steps.tsv` | every step, approvals, export | The history: `time \t step \t result \t seconds \t detail`. Every gate reads it |
 | `lock` | `step` and `run`, while they move the run | `pid \t since \t what`: who is moving the run now (`domain/run-lock.ts`). Created with O_EXCL, so of two at once only one gets it; removed when the step or the run ends. A lock whose process is gone is stale and taken over |
 | `approved/task`, `approved/plan` | `approve` only | A person's approval, at a terminal. Its mtime matters: a TASK.md or PLAN.md newer than the approval voids it |
@@ -131,7 +131,7 @@ The same idea, with file times instead of history, covers approvals: a PLAN.md e
 | You want to | Change |
 |---|---|
 | Add a workflow | Nothing in code: a `KEY=value` file in `workflows/` (built in) or `~/.config/rei-relay/workflows/` (yours). `domain/workflow.ts` `checkWorkflow` says what one must keep |
-| Use another agent | Usually nothing in code: a custom agent in the user config (`RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT`). A new built-in agent goes in `adapters/agents.ts` |
+| Use another agent | Usually nothing in code: a custom agent in the user config (`RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT`). A new built-in agent goes in `adapters/agents.ts`: how it is called (`invocation`), and what a new worktree needs for it and which of its folders aren't the change (`prepareWorktree`, as REI's `.rei/`) |
 | Change when a step may run | `domain/gates.ts`, with a test in `gates.test.ts` |
 | Change what runs next | `domain/next-step.ts`, with a test in `next-step.test.ts` |
 | Change what a step does | `app/steps.ts`. If it needs something new from the world, add it to a port first |

@@ -95,8 +95,10 @@ Some assume a person is watching, like "stop after each step for review": nobody
 headless run, so the implement and fix prompts tell Claude to finish every step in one go.
 
 `rei` is the installed command (`~/.local/bin/rei`), so it uses the provider and model in the
-repo's `.rei/.env`. The worktree step copies that file into the worktree, because `.rei/` is
-git-ignored and REI refuses to run without it.
+repo's `.rei/.env`. When a run uses REI in any step, the worktree step copies that file into the
+worktree (`.rei/` is git-ignored, and REI refuses to run without it), and `.rei/`, where REI
+keeps its state, is left out of scope and the diff. A run that doesn't use REI gets none of it:
+each agent sets its own worktree up, and rei-relay itself knows none of them.
 
 ## The simplest run
 
