@@ -71,9 +71,11 @@ git-ignored and REI refuses to run without it.
 
 ## The simplest run
 
-Put rei-relay on your PATH once, in `~/.zshrc` (or your shell's rc file):
+Install its tools and put it on your PATH once, in `~/.zshrc` (or your shell's rc file). It needs
+Node 20 or later:
 
 ```bash
+cd /path/to/rei-relay && npm install
 export PATH="/path/to/rei-relay/bin:$PATH"
 ```
 
@@ -347,19 +349,19 @@ the plan was approved.
 
 ## Developing rei-relay
 
-The engine is moving from bash to TypeScript, behind the same command and the same run files.
-Today `src/domain/` holds the logic in pure TypeScript (the next-step machine, the gates, config,
-workflows, agents), with unit tests, while `bin/rei-relay` still runs the bash version.
+rei-relay is TypeScript on Node 20 or later, with no runtime dependencies. How the code is laid
+out, and which way the imports go, is in [docs/architecture.md](docs/architecture.md).
 
 ```bash
 npm install
 npm run typecheck      # tsc --noEmit, tests included
-npm test               # unit tests (vitest)
+npm test               # unit tests of the decisions (vitest)
 npm run test:smoke     # end to end, through the command, with fake agents
 ```
 
-`tests/smoke.sh` only talks to the command, so it holds for both versions: the TypeScript one is
-done when it passes unchanged.
+`bin/rei-relay` rebuilds `dist/` by itself when `src/` changed, so a checkout on your PATH never
+runs stale code. The shell version it replaced is still in `bin/rei-relay-sh`, for comparison,
+until it is removed.
 
 ## Working as a team
 

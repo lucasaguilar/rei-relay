@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rei-relay: run a coding task through agents one step at a time, with a check after each step.
+# rei-relay (the shell version, kept until the TypeScript one replaces it): run a coding task through agents one step at a time, with a check after each step.
 # Agents do the work; this script decides whether a step passed, from files and exit codes,
 # never from what an agent says about itself.
 set -euo pipefail

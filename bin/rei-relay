@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# rei-relay's launcher: runs the TypeScript engine in dist/. In a checkout it rebuilds first
+# when src/ changed since the last build, so a 'git pull' never runs stale code. An installed
+# package ships dist/ without src/ and goes straight to it.
+set -euo pipefail
+HOME_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENTRY="$HOME_DIR/dist/cli/bin.js"
+if [[ -d "$HOME_DIR/src" ]]; then
+  if [[ ! -f "$ENTRY" ]] || [[ -n "$(find "$HOME_DIR/src" "$HOME_DIR/tsconfig.json" -newer "$ENTRY" -print -quit)" ]]; then
+    TSC="$HOME_DIR/node_modules/.bin/tsc"
+    [[ -x "$TSC" ]] || { echo "rei-relay: run 'npm install' in $HOME_DIR first" >&2; exit 1; }
+    "$TSC" -p "$HOME_DIR/tsconfig.build.json" >&2 || { echo "rei-relay: the build failed" >&2; exit 1; }
+    touch "$ENTRY"
+  fi
+fi
+exec node "$ENTRY" "$@"
