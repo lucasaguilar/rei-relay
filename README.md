@@ -196,9 +196,12 @@ Type it once in any page and that browser gets the buttons, for as long as `serv
 
 **New run**, at the bottom of the index, is `rei-relay new` from the page: paste the ticket or a
 few lines, give it a key, pick the repo and the workflow. The text becomes the run's `SOURCE.md`,
-and you go on from its page. The repo is picked from a list, never typed: the repos your runs
-already use, plus any you list in `RELAY_REPOS` (`~/www/rei:~/www/other`) in your user config.
-After that, `serve` is the only command you need.
+and you go on from its page. The repo is picked from a list: the repos your runs already use, the
+ones you added, and any in `RELAY_REPOS` (`~/www/rei:~/www/other`) in your user config. **Add a
+repo** takes a path (`~/www/my-project`) and suggests the git repos next to the ones you use (or
+in `~/www`, `~/code`, `~/src`, `~/projects`, `~/dev`), so you usually pick it rather than type
+it. It must be a git repo inside your home, and is kept in `~/.rei-relay/repos`, not in your
+config. After that, `serve` is the only command you need.
 
 A run's page offers only what `rei-relay run` would do next:
 - **Run the next steps** starts `rei-relay run KEY`, its output in the run's `logs/run.log`. It
