@@ -186,6 +186,29 @@ rei-relay run X          # implement, verify, scope, audit (one fix round if ask
 
 `rei-relay step` still runs one step by hand.
 
+## Notifications
+
+When `rei-relay run` has run at least one step and then waits for you, stops or is done, it tells
+you, so you don't have to watch the terminal. Set `RELAY_NOTIFY` in your user config:
+
+| Value | What happens |
+|---|---|
+| `auto` (default) | macOS: Notification Center. Linux: `notify-send`, when installed |
+| `off` | nothing |
+| a command | yours, for anything else (see below) |
+
+A command of yours runs with `bash -c` and gets `RELAY_OUTCOME` (`waiting`, `done` or `stopped`),
+`RELAY_KEY`, `RELAY_NOTIFY_TITLE` and `RELAY_NOTIFY_MESSAGE`. On Windows rei-relay runs in WSL or
+Git Bash, where a PowerShell call or a phone push fits here. A push to your phone with
+[ntfy](https://ntfy.sh), for example (pick a topic name nobody can guess):
+
+```bash
+RELAY_NOTIFY=curl -s -H "Title: $RELAY_NOTIFY_TITLE" -d "$RELAY_NOTIFY_MESSAGE" ntfy.sh/your-secret-topic
+```
+
+A notification that fails never changes the run's result. Like the agents, it is a user setting:
+a project can't choose commands that run on your machine.
+
 ## Approvals are yours
 
 `rei-relay approve` asks you to type the run's key at a terminal. Agents run commands without one, so
@@ -285,6 +308,7 @@ None are needed. Each setting has one owner, so no file ever overrides another:
 | `RELAY_AGENT_<STEP>` | see above | user | which agent does that step |
 | `RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT` | | user | a custom agent's commands |
 | `RELAY_ALLOW_SELF_AUDIT` | | user | `1` lets an agent audit its own work |
+| `RELAY_NOTIFY` | `auto` | user | `auto`, `off`, or a command: see Notifications |
 | `RELAY_VERIFY` | detected | project | the verify command (`npx tsc --noEmit && npm test` for TypeScript) |
 | `RELAY_DIFF_MAX_CHARS` | `60000` | project | bigger diffs are not audited: they are audited worse and usually mean the task should be split |
 

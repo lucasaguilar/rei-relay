@@ -13,6 +13,8 @@ source "$RELAY_HOME/lib/agents.sh"
 source "$RELAY_HOME/lib/workflows.sh"
 # shellcheck source=../lib/run.sh
 source "$RELAY_HOME/lib/run.sh"
+# shellcheck source=../lib/notify.sh
+source "$RELAY_HOME/lib/notify.sh"
 snapshot_env_agents
 load_config_file "$USER_CONFIG" "$USER_KEYS"
 

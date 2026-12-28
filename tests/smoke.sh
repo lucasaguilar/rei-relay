@@ -44,6 +44,8 @@ git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m ini
 
 export RELAY_REI="$T/bin/rei" RELAY_CLAUDE="$T/bin/claude"
 export RELAY_RUNS_DIR="$T/runs" RELAY_WORKTREES_DIR="$T/worktrees"
+# No real desktop notifications from the tests; the notification tests turn them on one by one.
+export RELAY_NOTIFY=off
 
 # A person at a terminal: script(1) gives rei-relay a pseudo-terminal, and the answer is typed once
 # rei-relay is waiting for it. Agents have no terminal, which is what approve checks.
@@ -211,6 +213,44 @@ approve AUTOFAIL plan >/dev/null
 code=0; "$RELAY" run AUTOFAIL >"$T/out" 2>&1 || code=$?
 check "a failing verify stops the run, exit 1, without an audit" \
   '[[ $code -eq 1 ]] && grep -q "verify" "$T/out" && ! cut -f2 "$T/runs/AUTOFAIL/steps.tsv" | grep -q audit'
+
+echo "# notifications when run waits, stops or is done"
+cat >"$T/bin/notifier" <<EOF
+#!/usr/bin/env bash
+echo "\$RELAY_OUTCOME|\$RELAY_KEY|\$RELAY_NOTIFY_TITLE|\$RELAY_NOTIFY_MESSAGE" >>"$T/state/notified"
+EOF
+cat >"$T/bin/osascript" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$T/state/osascript-args"
+EOF
+chmod +x "$T/bin/notifier" "$T/bin/osascript"
+notified() { cat "$T/state/notified" 2>/dev/null || true; }
+: >"$T/state/notified"
+"$RELAY" new NOTE --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow quick >/dev/null
+RELAY_NOTIFY="$T/bin/notifier" "$RELAY" run NOTE >/dev/null 2>&1 || true
+check "run tells you when it waits for you" 'notified | grep -q "^waiting|NOTE|rei-relay · NOTE|.*approve NOTE plan"'
+: >"$T/state/notified"
+RELAY_NOTIFY="$T/bin/notifier" "$RELAY" run NOTE >/dev/null 2>&1 || true
+check "... but not when it had nothing to run" '[[ -z "$(notified)" ]]'
+approve NOTE plan >/dev/null
+touch "$T/state/audit-pass"
+RELAY_NOTIFY="$T/bin/notifier" "$RELAY" run NOTE >/dev/null 2>&1 || true
+rm "$T/state/audit-pass"
+check "run tells you when it is done" 'notified | grep -q "^done|NOTE|.*review the diff"'
+"$RELAY" new NOTEFAIL --repo "$T/repo" --text "add a.txt" --verify false --workflow quick >/dev/null
+"$RELAY" run NOTEFAIL >/dev/null 2>&1 || true; approve NOTEFAIL plan >/dev/null
+: >"$T/state/notified"
+RELAY_NOTIFY="$T/bin/notifier" "$RELAY" run NOTEFAIL >/dev/null 2>&1 || true
+check "... and when it stops on a failure" 'notified | grep -q "^stopped|NOTEFAIL|"'
+"$RELAY" new NOTEMAC --repo "$T/repo" --text "add a.txt" --verify true --workflow quick >/dev/null
+if [[ "$(uname)" == Darwin ]]; then
+  PATH="$T/bin:$PATH" RELAY_NOTIFY=auto "$RELAY" run NOTEMAC >/dev/null 2>&1 || true
+  check "auto on macOS uses osascript, the text passed as arguments, not as code" \
+    'grep -qx "rei-relay · NOTEMAC" "$T/state/osascript-args" && ! awk '"'"'p { print } { p = ($0 == "-e") }'"'"' "$T/state/osascript-args" | grep -q NOTEMAC'
+fi
+"$RELAY" new NOTEBAD --repo "$T/repo" --text "add a.txt" --verify true --workflow quick >/dev/null
+code=0; RELAY_NOTIFY=false "$RELAY" run NOTEBAD >/dev/null 2>&1 || code=$?
+check "a notifier that fails does not change the run's exit code" '[[ $code -eq 2 ]]'
 
 echo "# agents: who does each step"
 check "a run records which agent does each step" \

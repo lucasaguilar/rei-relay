@@ -70,24 +70,29 @@ next_step() {
 cmd_run() {
   local key="${1:-}"; [[ -n "$key" ]] || die "run: usage: rei-relay run <KEY>"
   local run; run="$(find_run "$key")"
-  local next step="" last="" n=0
+  local next step="" last="" n=0 outcome message code
   while :; do
     next="$(next_step "$run")"
     case "$next" in
-      "wait "*) echo "rei-relay: waiting for you: ${next#wait }"; return 2 ;;
-      "done "*) echo "rei-relay: done: ${next#done }"; return 0 ;;
-      "stop "*) echo "rei-relay: stopped: ${next#stop }"; return 1 ;;
+      "wait "*) outcome=waiting; message="waiting for you: ${next#wait }"; code=2; break ;;
+      "done "*) outcome=done; message="done: ${next#done }"; code=0; break ;;
+      "stop "*) outcome=stopped; message="stopped: ${next#stop }"; code=1; break ;;
     esac
     step="${next#step }"
     # A step that didn't pass comes back as the next step. Running it again would give the same
     # answer from the same files, so stop and say so; 'rei-relay run' again is the retry.
     if [[ "$step" == "$last" ]]; then
-      echo "rei-relay: stopped: $step did not pass, see $run/steps.tsv and logs/$step.err; then: rei-relay run $key"
-      return 1
+      outcome=stopped; code=1
+      message="stopped: $step did not pass, see $run/steps.tsv and logs/$step.err; then: rei-relay run $key"
+      break
     fi
     n=$((n + 1)); [[ $n -le 30 ]] || die "run: over 30 steps in one run, which no workflow needs"
     last="$step"
     # In a subshell: a step refuses with die, which must end the step, not the whole run.
     ( cmd_step "$key" "$step" ) || true
   done
+  echo "rei-relay: $message"
+  # Only after real work: a run with nothing to do answers at once, while you are still looking.
+  [[ $n -gt 0 ]] && notify "$outcome" "$key" "$message"
+  return "$code"
 }
