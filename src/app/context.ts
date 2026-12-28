@@ -10,6 +10,8 @@ export interface Paths {
   readonly userWorkflows: string;
   readonly stateDir: string;
   readonly userHome: string;
+  /** How to start rei-relay itself, as program and arguments: a page's Run button runs this. */
+  readonly self: readonly string[];
 }
 
 export interface Context {

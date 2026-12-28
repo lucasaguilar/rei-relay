@@ -67,6 +67,8 @@ export interface Shell {
   capture(program: string, args: readonly string[], cwd: string): string | undefined;
   /** Runs <program> on the terminal's own output, with <input> on stdin. Returns the exit code. */
   passthrough(program: string, args: readonly string[], env: Readonly<Record<string, string>>, input?: string): number;
+  /** Starts <program> without waiting, its output appended to <log>; <onExit> gets its exit code. */
+  start(program: string, args: readonly string[], log: string, onExit: (code: number) => void): void;
 }
 
 export type Outcome = "waiting" | "done" | "stopped";
@@ -80,6 +82,8 @@ export interface Approver {
   hasTerminal(): boolean;
   /** Shows <prompt> at the terminal and returns what the person typed. */
   ask(prompt: string): string;
+  /** Writes <message> to the terminal itself, not to stdout: whoever captures our output misses it. */
+  tell(message: string): void;
 }
 
 /** Files outside any run: a ticket, a workflow, a project config, what a worktree gets. */

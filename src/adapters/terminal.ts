@@ -54,6 +54,12 @@ export const ttyApprover: Approver = {
     }
   },
 
+  tell(message) {
+    const out = openSync("/dev/tty", "w");
+    writeSync(out, message);
+    closeSync(out);
+  },
+
   ask(prompt) {
     const out = openSync("/dev/tty", "w");
     writeSync(out, prompt);

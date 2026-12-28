@@ -1,8 +1,10 @@
 // Child processes: git, the verify command, worktree tools. Synchronous on purpose: a run is one
 // step after another, and a step that returned while its command still ran would judge nothing.
+// The one exception is start(), for serve: a page's Run button must not freeze the server.
 
-import { closeSync, openSync } from "node:fs";
-import { spawnSync, type StdioOptions } from "node:child_process";
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import { dirname } from "node:path";
+import { spawn, spawnSync, type StdioOptions } from "node:child_process";
 import { notTheChange } from "../domain/agent-output.js";
 import type { Shell, Vcs } from "../ports/index.js";
 
@@ -33,6 +35,15 @@ export const shell: Shell = {
       ...(input === undefined ? {} : { input }),
     });
     return r.status ?? 1;
+  },
+
+  start(program, args, log, onExit) {
+    mkdirSync(dirname(log), { recursive: true });
+    const fd = openSync(log, "a");
+    const child = spawn(program, args, { stdio: ["ignore", fd, fd] });
+    closeSync(fd); // the child has its own copy
+    child.on("error", () => onExit(1));
+    child.on("exit", (code: number | null) => onExit(code ?? 1));
   },
 };
 

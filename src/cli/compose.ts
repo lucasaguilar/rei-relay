@@ -23,6 +23,7 @@ export function paths(env: NodeJS.ProcessEnv): Paths {
     userWorkflows: join(dirname(userConfig), "workflows"),
     stateDir: env.RELAY_STATE_DIR || join(userHome, ".rei-relay"),
     userHome,
+    self: [process.execPath, join(dirname(fileURLToPath(import.meta.url)), "bin.js")],
   };
 }
 
