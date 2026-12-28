@@ -100,6 +100,8 @@ export interface Controls {
 export interface NewRunForm {
   readonly paired: boolean;
   readonly repos: readonly string[];
+  /** Git repos near yours that no run uses yet: offered when you add one. */
+  readonly suggestions: readonly string[];
   readonly workflows: readonly { readonly name: string; readonly description: string; readonly needsBranch: boolean }[];
 }
 

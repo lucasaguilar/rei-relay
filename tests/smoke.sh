@@ -501,6 +501,20 @@ check "a paired browser creates a run from a pasted task" \
 get -b "$JAR" "$URL/run/WEB1" >/dev/null
 check "... whose page offers to run it" 'grep -q "data-action=\"run\"" "$T/body"'
 check "... and a key taken is refused" '[[ "$(nr WEB1 "$T/repo" "again")" == 409 ]] && grep -q "already exists" "$T/body"'
+# A repo of yours that no run uses yet, where a person keeps them: under ~/www.
+mkdir -p "$HOME/www/notyet" "$HOME/www/plain-folder"
+git -C "$HOME/www/notyet" init -q && git -C "$HOME/www/notyet" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+add_repo() { act /repos "{\"path\":\"$1\"}"; }
+get -b "$JAR" "$URL/" >/dev/null
+check "the form suggests git repos where you keep yours, not plain folders" \
+  'grep -q "<option value=\"$HOME/www/notyet\">" "$T/body" && ! grep -q "plain-folder" "$T/body"'
+check "adding a repo needs a paired browser" \
+  '[[ "$(get -X POST "${J[@]}" -d "{\"path\":\"~/www/notyet\"}" "$URL/repos")" == 401 ]]'
+check "... a git repo" '[[ "$(add_repo "~/www/plain-folder")" == 409 ]] && grep -q "not a git repository" "$T/body"'
+check "... inside your home" '[[ "$(add_repo "/tmp")" == 409 && "$(add_repo "~/../..")" == 409 ]] && grep -q "inside your home" "$T/body"'
+check "a paired browser adds a repo, typed with ~" '[[ "$(add_repo "~/www/notyet")" == 200 ]] && grep -qx "$HOME/www/notyet" "$HOME/.rei-relay/repos"'
+check "... which new runs may now use" '[[ "$(nr WEB2 "$HOME/www/notyet" "add a.txt")" == 200 ]] && grep -qx "REPO=$HOME/www/notyet" "$T/runs/WEB2/meta"'
+check "... added once, however often you add it" '[[ "$(add_repo "$HOME/www/notyet/")" == 200 ]] && [[ "$(grep -c . "$HOME/.rei-relay/repos")" == 1 ]]'
 "$RELAY" new PAGE2 --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null 2>&1
 "$RELAY" step PAGE2 intake >/dev/null
 sleep 30 & HOLDER=$!

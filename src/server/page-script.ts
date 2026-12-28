@@ -28,7 +28,19 @@ export const PAGE_JS = `(() => {
     const path = "/run/" + encodeURIComponent(key);
     let result;
     const val = (id) => box.querySelector("#" + id).value;
-    if (button.dataset.action === "new") {
+    if (button.dataset.action === "add-repo") {
+      result = await post("/repos", { path: val("nr-add") });
+      const select = box.querySelector("#nr-repo");
+      if (result[0] && !select) { box.querySelector("#nr-add").value = ""; location.reload(); return; }
+      if (result[0]) {
+        // Picked at once, without a reload: what you already pasted stays where it is.
+        if (![...select.options].some((o) => o.value === result[1])) select.add(new Option(result[1], result[1]));
+        select.value = result[1];
+        box.querySelector("#nr-add").value = "";
+        msg.textContent = "";
+        return;
+      }
+    } else if (button.dataset.action === "new") {
       button.disabled = true;
       const fields = { key: val("nr-key"), repo: val("nr-repo"), workflow: val("nr-workflow"), branch: val("nr-branch"), text: val("nr-text") };
       result = await post("/new", fields);
