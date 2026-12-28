@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import { indexPage as renderIndex } from "../report/index-page.js";
-import type { Links } from "../report/page.js";
+import type { Controls, Links } from "../report/page.js";
 import { runPage as renderRun } from "../report/run-page.js";
 import { text } from "../report/text.js";
 import type { RunSource } from "../report/view.js";
@@ -20,8 +20,8 @@ const fileLinks: Links = { live: false, run: (_key, dir) => `file://${join(dir, 
 export const serverLinks: Links = { live: true, run: (key) => `/run/${encodeURIComponent(key)}`, index: () => "/" };
 
 /** The page of the run named <key>; a Refusal if there is none. */
-export const runPage = (ctx: Context, key: string, lang: string, links: Links = serverLinks): string =>
-  renderRun(source(ctx, findRun(ctx, key)), text(lang), links);
+export const runPage = (ctx: Context, key: string, lang: string, links: Links = serverLinks, controls?: Controls): string =>
+  renderRun(source(ctx, findRun(ctx, key)), text(lang), links, controls);
 
 export function indexPage(ctx: Context, lang: string, links: Links = serverLinks): string {
   const runs = ctx.index.list().map((e) => ({ key: e.key, run: source(ctx, e.dir) }));

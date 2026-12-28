@@ -59,7 +59,12 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .md blockquote{margin:8px 0;padding-left:12px;border-left:2px solid var(--accent);color:var(--muted)}
 .md hr{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--line-2),transparent)}
 .mut{color:var(--muted)}td.mut,p.mut{font-size:13px}.where{margin-top:6px;font-size:13px}
-.back{display:inline-block;margin-bottom:18px;font:13px var(--mono)}`;
+.back{display:inline-block;margin-bottom:18px;font:13px var(--mono)}
+.controls{margin-top:14px;padding:14px 18px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--panel)}
+.controls p{margin:8px 0 0;font-size:13px}.controls .msg{margin-top:8px;font:13px var(--mono);color:var(--warn)}
+.controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
+.controls button:disabled{opacity:.5;cursor:wait}
+.controls input{font:14px var(--mono);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;margin:10px 8px 0 0}`;
 
 export const page = (t: Text, title: string, body: string): string =>
   `<!DOCTYPE html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
@@ -74,4 +79,16 @@ export interface Links {
   readonly live: boolean;
   run(key: string, dir: string): string;
   index(): string | undefined;
+}
+
+/** What a page served live can offer, as app/actions.ts decided it. Absent on a static report. */
+export interface Controls {
+  readonly key: string;
+  /** This browser typed the pairing code serve printed at its terminal. */
+  readonly paired: boolean;
+  /** A run started from a page is still going. */
+  readonly running: boolean;
+  readonly canRun?: boolean;
+  /** The gate waiting for you, and a fingerprint of the file as this page shows it. */
+  readonly approve?: { readonly gate: string; readonly hash: string };
 }

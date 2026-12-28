@@ -2,22 +2,34 @@
 
 import { basename, join } from "node:path";
 import { parseSteps } from "../domain/run-files.js";
+import type { RunStore } from "../ports/index.js";
 import { Refusal, type Context } from "./context.js";
 import { findRun } from "./run-step.js";
 
-export function approve(ctx: Context, key: string, gate: string): void {
-  const run = ctx.openRun(findRun(ctx, key));
+/** The file a gate approves, with what checks it before anyone is asked. */
+export function gateFile(run: RunStore, gate: string): string {
   const file = gate === "task" ? "TASK.md" : gate === "plan" ? "PLAN.md" : undefined;
   if (!file) throw new Refusal("approve: gate must be task or plan");
   if (!run.hasContent(file)) throw new Refusal(`${file} is missing: run the step that writes it first`);
+  return file;
+}
+
+/** Records a person's approval. Only after they proved they're one: at a terminal, or a paired page. */
+export function recordApproval(ctx: Context, run: RunStore, gate: string, how: string): void {
+  run.write(`approved/${gate}`, `${ctx.clock.nowIso()}\n`);
+  run.appendStep({ at: ctx.clock.nowIso(), step: `approve-${gate}`, result: "pass", seconds: 0, detail: how });
+}
+
+export function approve(ctx: Context, key: string, gate: string): void {
+  const run = ctx.openRun(findRun(ctx, key));
+  const file = gateFile(run, gate);
   // Approving is a person's decision: agents run commands with no terminal at all.
   if (!ctx.approver.hasTerminal()) {
     throw new Refusal("approve needs a person at a terminal: run it yourself in one (an agent can't approve)");
   }
   const answer = ctx.approver.ask(`Approving ${gate} of ${key}:\n  ${run.path(file)}\nType the run key (${key}) to approve: `);
   if (answer !== key) throw new Refusal(`approve: '${answer}' is not ${key}, nothing approved`);
-  run.write(`approved/${gate}`, `${ctx.clock.nowIso()}\n`);
-  run.appendStep({ at: ctx.clock.nowIso(), step: `approve-${gate}`, result: "pass", seconds: 0, detail: "by hand, at a terminal" });
+  recordApproval(ctx, run, gate, "by hand, at a terminal");
   ctx.output.out(`rei-relay: approve-${gate} -> pass (0s) - by hand, at a terminal`);
   ctx.output.out(`rei-relay: ${gate} approved; next: rei-relay run ${key}`);
 }

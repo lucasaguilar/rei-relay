@@ -5,7 +5,7 @@
 
 import { basename } from "../domain/config.js";
 import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
-import { fmtSecs, page, pill, resultCls, type Links } from "./page.js";
+import { fmtSecs, page, pill, resultCls, type Controls, type Links } from "./page.js";
 import type { Text } from "./text.js";
 import * as v from "./view.js";
 
@@ -78,7 +78,31 @@ function stepsTable(rs: readonly v.Row[], t: Text): string {
   return `${out}</table>`;
 }
 
-function evidence(run: v.RunSource, t: Text): string {
+const GATE_FILE: Record<string, string> = { task: "TASK.md", plan: "PLAN.md" };
+
+// The buttons: drawn here, wired by the page's script, decided by app/actions.ts.
+function controls(c: Controls, t: Text): string {
+  const k = `data-key="${esc(c.key)}"`;
+  if (!c.paired) {
+    return `<div class="controls" ${k}><p class="mut">${esc(t.controls.pairNote)}</p>` +
+      `<input id="pair-code" autocomplete="off" placeholder="${esc(t.controls.pairPlaceholder)}">` +
+      `<button data-action="pair">${esc(t.controls.pair)}</button><div class="msg"></div></div>`;
+  }
+  if (c.running) return `<div class="controls" ${k}><p class="warn">${esc(t.controls.running)}</p></div>`;
+  if (c.canRun) {
+    return `<div class="controls" ${k}><button data-action="run">${esc(t.controls.run)}</button>` +
+      `<p class="mut">${esc(t.controls.runNote)}</p><div class="msg"></div></div>`;
+  }
+  if (c.approve) {
+    const { gate, hash } = c.approve;
+    return `<div class="controls" ${k}><button data-action="approve" data-gate="${esc(gate)}" data-hash="${esc(hash)}">` +
+      `${esc(t.controls.approve(gate))}</button><p class="mut">${esc(t.controls.approveNote(GATE_FILE[gate] ?? ""))}</p>` +
+      `<div class="msg"></div></div>`;
+  }
+  return "";
+}
+
+function evidence(run: v.RunSource, t: Text, open?: string): string {
   const log = run.read("verify.log");
   const verify = run.read("verify-summary.txt") || (log ? log.split("\n").slice(-25).join("\n") : "");
   const extraAudits = run.files.filter((f) => /^AUDIT-.+\.md$/.test(f));
@@ -96,14 +120,16 @@ function evidence(run: v.RunSource, t: Text): string {
     const shown = file === "change.diff" ? renderDiff(content)
       : file?.endsWith(".md") ? `<div class="md">${renderMarkdown(content)}</div>`
       : `<pre>${esc(content)}</pre>`;
-    out += `<details><summary>${esc(label)}${file ? ` <span class="mut">${esc(file)}</span>` : ""}</summary>${shown}</details>`;
+    out += `<details${file && file === open ? " open" : ""}><summary>${esc(label)}${file ? ` <span class="mut">${esc(file)}</span>` : ""}</summary>${shown}</details>`;
   }
   return out;
 }
 
-export function runPage(run: v.RunSource, t: Text, links: Links): string {
+export function runPage(run: v.RunSource, t: Text, links: Links, c?: Controls): string {
   const rs = v.rows(run.snapshot);
-  const body = header(run, rs, t, links) + criteriaTable(run, t) + scopeTable(run, t) + stepsTable(rs, t) +
-    evidence(run, t) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
+  // The file waiting for your approval is open, so you read it where you approve it.
+  const open = c?.approve ? GATE_FILE[c.approve.gate] : undefined;
+  const body = header(run, rs, t, links) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
+    stepsTable(rs, t) + evidence(run, t, open) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
   return page(t, `${run.snapshot.meta.get("KEY") ?? "run"} · rei-relay`, body);
 }
