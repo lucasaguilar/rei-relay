@@ -62,6 +62,7 @@ flowchart TB
 |---|---|---|
 | `meta` | `new`, `worktree` | Append-only `KEY=value` lines; the last value of a key wins. The run's rules (verify, diff limit), its workflow and steps, its agents, its worktree and base commit, all fixed when they are decided |
 | `steps.tsv` | every step, approvals, export | The history: `time \t step \t result \t seconds \t detail`. Every gate reads it |
+| `lock` | `step` and `run`, while they move the run | `pid \t since \t what`: who is moving the run now (`domain/run-lock.ts`). Created with O_EXCL, so of two at once only one gets it; removed when the step or the run ends. A lock whose process is gone is stale and taken over |
 | `approved/task`, `approved/plan` | `approve` only | A person's approval, at a terminal. Its mtime matters: a TASK.md or PLAN.md newer than the approval voids it |
 | `SOURCE.md` | `new` | The ticket or text as given |
 | `TASK.md`, `ANALYSIS.md`, `PLAN.md`, `IMPLEMENT.md`, `FIX.md`, `AUDIT.md` | the agents | Their answers. rei-relay reads only fixed lines from them: `STATUS:`, `VERDICT:`, the criteria checkboxes, the paths under `## Files` |

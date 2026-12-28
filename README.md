@@ -253,6 +253,22 @@ rei-relay run X          # implement, verify, scope, audit (one fix round if ask
 
 `rei-relay step` still runs one step by hand.
 
+### One thing at a time per run
+
+While a step or a `run` moves a run, the run is busy, and anything else that tries to move it is
+refused: another terminal, a page's Run button, a second `serve`:
+
+```
+rei-relay: X is busy: rei-relay run has been running since 2026-12-28T14:02:09Z (pid 4711): wait for it to end, or stop it
+```
+
+Two of them would pick the same next step, have two agents edit the same worktree at once, and
+interleave `steps.tsv`, the history every check rests on. Each run has its own lock (`lock` in
+its folder, with the process that holds it), so different runs go on side by side. `run` holds it
+across all its steps, so nothing slips in between two of them. A run cut short (Ctrl-C, a crash,
+a `serve` you closed) is not left stuck: a lock whose process is gone is taken over by the next
+one. Approving doesn't take it: a run that waits for you has nothing running.
+
 ## Notifications
 
 When `rei-relay run` has run at least one step and then waits for you, stops or is done, it tells
