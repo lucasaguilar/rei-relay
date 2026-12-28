@@ -2,7 +2,8 @@
 // Agents do the work; rei-relay decides whether a step passed, from files and exit codes, never
 // from what an agent says about itself. This file only reads the command line.
 
-import { approve, exportRun, report, status } from "../app/commands.js";
+import { approve, exportRun, status } from "../app/commands.js";
+import { report } from "../app/report.js";
 import { Refusal, type Context } from "../app/context.js";
 import { newRun, type NewRunArgs } from "../app/new-run.js";
 import { runStep, runUntilStop } from "../app/run-step.js";

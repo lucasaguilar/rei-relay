@@ -1,4 +1,4 @@
-// The commands that don't run steps: approve, status, export and report.
+// The commands that don't run steps: approve, status and export. The report has its own file.
 
 import { basename, join } from "node:path";
 import { parseSteps } from "../domain/run-files.js";
@@ -68,13 +68,4 @@ export function exportRun(ctx: Context, key: string): void {
   run.appendStep({ at: ctx.clock.nowIso(), step: "export", result: "pass", seconds: 0, detail: `.rei-relay/runs/${key}` });
   ctx.output.out(`rei-relay: export -> pass (0s) - .rei-relay/runs/${key}`);
   ctx.output.out(`rei-relay: review ${dest} before committing it: SOURCE.md is the ticket as given`);
-}
-
-/** Read-only: a page per run, or an index of every run. The page is drawn by lib/report.mjs. */
-export function report(ctx: Context, key: string | undefined, lang: string): number {
-  const script = join(ctx.paths.home, "lib", "report.mjs");
-  const env = { RELAY_LANG: lang };
-  if (key) return ctx.shell.passthrough("node", [script, "run", findRun(ctx, key)], env);
-  const index = ctx.index.list().map((e) => `${e.key}\t${e.dir}\n`).join("");
-  return ctx.shell.passthrough("node", [script, "index", join(ctx.paths.stateDir, "report.html")], env, index);
 }

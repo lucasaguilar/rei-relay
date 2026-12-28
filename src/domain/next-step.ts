@@ -7,9 +7,12 @@ import { lastResult, passedSince, ranSince } from "./history.js";
 import { exists, newer, planApproved, type RunSnapshot } from "./snapshot.js";
 import { inWorkflow, type StepName } from "./workflow.js";
 
+/** What a person has to do: approve the task, answer the analysis' questions, approve the plan. */
+export type WaitReason = "task" | "answer" | "plan";
+
 export type Next =
   | { readonly kind: "step"; readonly step: StepName }
-  | { readonly kind: "wait"; readonly message: string }
+  | { readonly kind: "wait"; readonly reason: WaitReason; readonly message: string }
   | { readonly kind: "stop"; readonly message: string }
   | { readonly kind: "done"; readonly message: string };
 
@@ -19,7 +22,7 @@ export function nextStep(s: RunSnapshot): Next {
   const { key, meta, steps } = s;
   if (lastResult(steps, "intake") !== "pass") return step("intake");
   if (!taskReady(s.task, exists(s, "approved/task"))) {
-    return { kind: "wait", message: `review TASK.md, then: rei-relay approve ${key} task` };
+    return { kind: "wait", reason: "task", message: `review TASK.md, then: rei-relay approve ${key} task` };
   }
   if (!meta.get("WORKTREE")) return step("worktree");
 
@@ -29,14 +32,14 @@ export function nextStep(s: RunSnapshot): Next {
     if (analyzed === "pass" && newer(s, "TASK.md", "ANALYSIS.md")) return step("analyze");
     if (analyzed === "blocked") {
       if (newer(s, "TASK.md", "ANALYSIS.md")) return step("analyze");
-      return { kind: "wait", message: `answer the questions in ANALYSIS.md in TASK.md, then: rei-relay run ${key}` };
+      return { kind: "wait", reason: "answer", message: `answer the questions in ANALYSIS.md in TASK.md, then: rei-relay run ${key}` };
     }
     if (analyzed !== "pass") return step("analyze");
   }
 
   if (inWorkflow(meta, "plan")) {
     if (!passedSince(steps, "plan", ["analyze"]) || newer(s, "TASK.md", "PLAN.md")) return step("plan");
-    if (!planApproved(s)) return { kind: "wait", message: `review PLAN.md, then: rei-relay approve ${key} plan` };
+    if (!planApproved(s)) return { kind: "wait", reason: "plan", message: `review PLAN.md, then: rei-relay approve ${key} plan` };
   }
   if (inWorkflow(meta, "implement") && !passedSince(steps, "implement", ["approve-plan"])) return step("implement");
   if (!passedSince(steps, "verify", ["implement", "fix"])) return step("verify");

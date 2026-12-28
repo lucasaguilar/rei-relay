@@ -152,7 +152,9 @@ check "report compares plan files with changed files" 'grep -q "scope-row" "$H"'
 check "report escapes what agents and tickets wrote" '! grep -q "<script>alert" "$H" && grep -q "&lt;script&gt;alert" "$H"'
 check "report renders markdown evidence as HTML" 'grep -q "<h4>Acceptance criteria</h4>" "$H" && grep -q "<li>" "$H"'
 check "report marks a step that ran again later as superseded" 'grep -q "superseded" "$H"'
-check "report says what is left for you to do" 'grep -q "review the diff and commit" "$H"'
+# HAPPY's last scope ran after its audit, so the audit has to judge again: the page says what
+# 'rei-relay run' would do, because both come from the same rule.
+check "report says what is left for you to do" 'grep -q "Next step: audit" "$H"'
 printf '%s\n' '[x](javascript:alert(1)) and [ok](https://example.com)' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >/dev/null 2>&1 || true
 check "report links only http(s) URLs" '! grep -q "href=\"javascript:" "$H" && grep -q "href=\"https://example.com\"" "$H"'
@@ -334,6 +336,7 @@ check "... and the link is not part of the change" '! grep -q node_modules "$T/r
 rm -rf "$T/repo/node_modules"
 "$RELAY" report REVIEW >/dev/null 2>&1 || true
 check "report names the workflow" 'grep -q "review" "$T/runs/REVIEW/report.html" && grep -q "workflow" "$T/runs/REVIEW/report.html"'
+check "report says a run is stopped when the audit asked for changes and no fix comes" 'grep -q "review AUDIT.md yourself" "$T/runs/REVIEW/report.html"'
 
 echo "# configuration: user file, project file, environment"
 mkdir -p "$HOME/.config/rei-relay" "$T/repo/.rei-relay"

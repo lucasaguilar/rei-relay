@@ -1,0 +1,77 @@
+// What every report page shares: the look, the frame, and the small pieces of markup.
+
+import { esc } from "./markdown.js";
+import type { Text } from "./text.js";
+
+// The look of rei-ai.dev (its tokens, from assets/css/styles.css): dark, violet accent, mono labels.
+const CSS = `
+:root{--bg:#0c0a12;--bg-2:#110e19;--panel:#161222;--panel-2:#1c1729;--line:#2a2340;--line-2:#3a3157;
+--text:#ece9f5;--muted:#9a93ad;--dim:#6b6480;--accent:#a78bfa;--accent-rgb:167 139 250;--pink:#f472b6;
+--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--cyan:#67e8f9;--well:#0e0b16;--code-text:#d9d4e7;--code-inline:#d8ccff;
+--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,"JetBrains Mono",Consolas,monospace;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;--radius:12px}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+radial-gradient(900px 500px at 75% -10%,rgb(var(--accent-rgb)/.13),transparent 60%),
+radial-gradient(700px 400px at 0% 30%,rgba(244,114,182,.05),transparent 60%),
+radial-gradient(rgb(var(--accent-rgb)/.09) 1px,transparent 1px) 0 0/24px 24px}
+main{width:min(1160px,100% - 40px);margin:0 auto;padding:40px 0 64px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}
+code,pre{font-family:var(--mono)}
+:not(pre)>code{font-size:.86em;padding:.1em .4em;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);color:var(--code-inline)}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font:500 13px var(--mono);color:var(--accent);
+border:1px solid var(--line-2);border-radius:999px;padding:5px 12px;background:rgb(var(--accent-rgb)/.06);margin-bottom:16px}
+.eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.eyebrow.ok .dot{background:var(--ok);box-shadow:0 0 10px var(--ok)}.eyebrow.warn .dot{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.eyebrow.bad .dot{background:var(--err);box-shadow:0 0 10px var(--err)}
+h1{font:700 clamp(28px,4vw,44px)/1.1 var(--sans);letter-spacing:-.025em;margin:0 0 8px}
+h2{font:600 13px var(--mono);color:var(--accent);letter-spacing:.04em;margin:44px 0 12px;text-transform:lowercase}
+h2::before{content:"// ";color:var(--dim)}
+.sub{color:var(--muted);font:13px var(--mono)}
+.state{margin-top:22px;padding:14px 18px;border-radius:var(--radius);font-weight:600;border:1px solid var(--line-2);
+background:linear-gradient(180deg,var(--panel),var(--bg-2))}
+.state.ok{border-color:rgb(74 222 128/.35);color:var(--ok)}.state.warn{border-color:rgb(251 191 36/.35);color:var(--warn)}
+.state.bad{border-color:rgb(248 113 113/.35);color:var(--err)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:16px}
+.tile{background:linear-gradient(180deg,var(--panel),var(--bg-2));border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+.tile b{display:block;font:700 22px/1.2 var(--sans);letter-spacing:-.01em}.tile span{font:12px var(--mono);color:var(--dim)}
+table{width:100%;border-collapse:separate;border-spacing:0;background:linear-gradient(180deg,var(--panel),var(--bg-2));
+border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{font:600 12px var(--mono);color:var(--dim);background:var(--panel-2)}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font:600 12px var(--mono);border:1px solid transparent}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--err)}
+.pill.ok{background:rgb(74 222 128/.1);border-color:rgb(74 222 128/.3)}.pill.warn{background:rgb(251 191 36/.1);border-color:rgb(251 191 36/.3)}
+.pill.bad{background:rgb(248 113 113/.1);border-color:rgb(248 113 113/.3)}
+.actor{font:600 12px var(--mono)}.a-rei{color:var(--accent)}.a-claude{color:var(--warn)}.a-relay{color:var(--cyan)}.a-you{color:var(--pink)}.a-custom{color:var(--code-inline)}
+tr.superseded td{opacity:.45}tr.superseded td.res .pill{text-decoration:line-through}
+details{background:linear-gradient(180deg,var(--panel),var(--bg-2));border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin:10px 0;transition:border-color .2s}
+details:hover,details[open]{border-color:var(--line-2)}
+summary{cursor:pointer;font-weight:600}summary .mut{font:12px var(--mono);margin-left:6px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--well);border:1px solid var(--line-2);border-radius:10px;
+padding:14px 16px;margin:12px 0 0;max-height:560px;overflow:auto;font:12.5px/1.6 var(--mono);color:var(--code-text)}
+pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:var(--accent);font-weight:600}
+.md{padding:6px 2px 0;color:var(--text)}.md h3,.md h4,.md h5,.md h6{font:600 15px/1.3 var(--sans);margin:18px 0 6px}
+.md p,.md ul,.md ol{margin:6px 0;color:var(--muted)}.md strong{color:var(--text)}.md li{margin:2px 0}
+.md li.task{list-style:none;margin-left:-18px}.md table{margin:10px 0}.md pre code{background:none;border:0;padding:0}
+.md blockquote{margin:8px 0;padding-left:12px;border-left:2px solid var(--accent);color:var(--muted)}
+.md hr{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--line-2),transparent)}
+.mut{color:var(--muted)}td.mut,p.mut{font-size:13px}.where{margin-top:6px;font-size:13px}
+.back{display:inline-block;margin-bottom:18px;font:13px var(--mono)}`;
+
+export const page = (t: Text, title: string, body: string): string =>
+  `<!DOCTYPE html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+  `<title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>\n`;
+
+export const pill = (cls: string, text: string): string => `<span class="pill ${cls}">${esc(text)}</span>`;
+export const resultCls = (r: string): string => (r === "pass" ? "ok" : r === "blocked" ? "warn" : "bad");
+export const fmtSecs = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
+
+/** How a page reaches another: file links for the static report, routes for rei-relay serve. */
+export interface Links {
+  readonly live: boolean;
+  run(key: string, dir: string): string;
+  index(): string | undefined;
+}

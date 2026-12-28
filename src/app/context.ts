@@ -4,7 +4,7 @@
 import type { Agents, Approver, Clock, Files, Notifier, Output, RunIndex, RunStore, Shell, Vcs } from "../ports/index.js";
 
 export interface Paths {
-  /** rei-relay's own folder: prompts/, templates/, workflows/, lib/report.mjs. */
+  /** rei-relay's own folder: prompts/, templates/, workflows/. */
   readonly home: string;
   readonly userConfig: string;
   readonly userWorkflows: string;

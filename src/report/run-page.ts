@@ -1,0 +1,109 @@
+// The page for one run: its state, the criteria, the scope, the steps and the evidence.
+//
+// Every piece of text in a run was written by an agent or came from a ticket, so all of it is
+// escaped before it reaches the page: a ticket that contains <script> must show the tag, not run it.
+
+import { basename } from "../domain/config.js";
+import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
+import { fmtSecs, page, pill, resultCls, type Links } from "./page.js";
+import type { Text } from "./text.js";
+import * as v from "./view.js";
+
+const hhmm = (at: string): string => at.slice(11, 16);
+
+function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): string {
+  const { meta } = run.snapshot;
+  const m = (k: string) => meta.get(k) ?? "";
+  const last = rs.at(-1);
+  const [cls, state] = v.stateOf(run.snapshot, t);
+  const back = links.index();
+  return (back ? `<a class="back" href="${esc(back)}">← ${esc(t.allRuns)}</a><br>` : "") +
+    `<div class="eyebrow ${cls}"><span class="dot"></span>rei-relay · report</div>` +
+    `<h1>${esc(m("KEY") || basename(run.dir))}</h1>` +
+    `<div class="sub">${esc(basename(m("REPO")))} · ${t.base} ${esc(m("BASE") || "?")}` +
+    (m("BASE_SHA") ? ` @ <code>${esc(m("BASE_SHA").slice(0, 7))}</code>` : "") +
+    (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
+    (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
+    `<div class="state ${cls}">${esc(state)}</div>` +
+    `<div class="tiles">` +
+    [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
+      .map(([a, label]) => `<div class="tile"><b class="${v.actorCls(a)}">${fmtSecs(v.secondsBy(rs, a))}</b><span>${esc(label)}</span></div>`)
+      .join("") +
+    `<div class="tile"><b class="a-you">${v.approvals(rs)}</b><span>${t.yourApprovals}</span></div>` +
+    `<div class="tile"><b>${v.notPassedNow(rs)}</b><span>${t.notPassedNow}</span></div></div>`;
+}
+
+// What the task asked, what the auditor found, and what the implementer claims, side by side.
+function criteriaTable(run: v.RunSource, t: Text): string {
+  const audit = v.auditRows(run.read("AUDIT.md"));
+  const crit = v.criteria(run.read("TASK.md"));
+  let out = `<h2>${t.criteria}</h2><table><tr><th>AC</th><th>${t.criterion}</th><th>${t.auditor}</th><th>${t.implementerSays}</th></tr>`;
+  for (const c of crit) {
+    const a = audit[c.n] ?? { met: "", where: "" };
+    const [cls, label] = v.verdict(a.met, t);
+    out += `<tr><td><b>AC${esc(c.n)}</b></td><td>${inlineMarkdown(c.text)}</td>` +
+      `<td>${pill(cls, label)}${a.where ? `<div class="mut where">${inlineMarkdown(a.where)}</div>` : ""}</td>` +
+      `<td class="mut">${inlineMarkdown(v.claimFor(run.read("IMPLEMENT.md"), c.n)) || "—"}</td></tr>`;
+  }
+  if (!crit.length) out += `<tr><td colspan="4" class="mut">${t.noCriteria}</td></tr>`;
+  return `${out}</table><p class="mut">${t.criteriaNote}</p>`;
+}
+
+// The plan's files against what changed.
+function scopeTable(run: v.RunSource, t: Text): string {
+  const planned = v.planFiles(run.read("PLAN.md"));
+  const changed = run.read("changed-files.txt").split("\n").filter(Boolean);
+  const all = [...new Set([...planned, ...changed])].sort();
+  let out = `<h2>${t.scope}</h2><table><tr><th>${t.file}</th><th>${t.inPlan}</th><th>${t.changed}</th></tr>`;
+  for (const f of all) {
+    const p = planned.includes(f);
+    const c = changed.includes(f);
+    out += `<tr class="scope-row"><td><code>${esc(f)}</code></td><td>${p ? t.yes : pill("bad", t.no)}</td>` +
+      `<td>${c ? t.yes : p ? pill("warn", t.notChanged) : ""}</td></tr>`;
+  }
+  if (!all.length) out += `<tr class="scope-row"><td colspan="3" class="mut">${t.noScope}</td></tr>`;
+  return `${out}</table>`;
+}
+
+function stepsTable(rs: readonly v.Row[], t: Text): string {
+  let out = `<h2>${t.steps}</h2><table><tr><th>${t.when}</th><th>${t.step}</th><th>${t.who}</th>` +
+    `<th>${t.result}</th><th>${t.time}</th><th>${t.detail}</th></tr>`;
+  for (const r of rs) {
+    const old = r.supersededBy;
+    out += `<tr${old ? ' class="superseded"' : ""}><td class="mut">${esc(r.at.replace("T", " ").replace("Z", ""))}</td>` +
+      `<td>${esc(r.step)}</td><td><span class="actor ${v.actorCls(r.actor)}">${esc(r.actor)}</span></td>` +
+      `<td class="res">${pill(resultCls(r.result), r.result)}</td><td>${fmtSecs(r.seconds)}</td>` +
+      `<td class="mut">${esc(old ? t.superseded(hhmm(old.at)) : r.detail)}</td></tr>`;
+  }
+  return `${out}</table>`;
+}
+
+function evidence(run: v.RunSource, t: Text): string {
+  const log = run.read("verify.log");
+  const verify = run.read("verify-summary.txt") || (log ? log.split("\n").slice(-25).join("\n") : "");
+  const extraAudits = run.files.filter((f) => /^AUDIT-.+\.md$/.test(f));
+  const items: [string, string | undefined, string?][] = [
+    [t.ev.task, "TASK.md"], [t.ev.source, "SOURCE.md"], [t.ev.analysis, "ANALYSIS.md"], [t.ev.plan, "PLAN.md"],
+    [t.ev.implement, "IMPLEMENT.md"], [t.ev.fix, "FIX.md"], [t.ev.verify, undefined, verify], [t.ev.audit, "AUDIT.md"],
+    ...extraAudits.map((f): [string, string] => [t.ev.earlierAudit(f), f]),
+    [t.ev.notes, "NOTES.md"], [t.ev.diff, "change.diff"],
+  ];
+  let out = `<h2>${t.evidence}</h2>`;
+  for (const [label, file, given] of items) {
+    const content = given ?? (file ? run.read(file) : "");
+    if (!content.trim()) continue;
+    // Markdown is shown rendered; the diff and verify's output stay monospaced, as written.
+    const shown = file === "change.diff" ? renderDiff(content)
+      : file?.endsWith(".md") ? `<div class="md">${renderMarkdown(content)}</div>`
+      : `<pre>${esc(content)}</pre>`;
+    out += `<details><summary>${esc(label)}${file ? ` <span class="mut">${esc(file)}</span>` : ""}</summary>${shown}</details>`;
+  }
+  return out;
+}
+
+export function runPage(run: v.RunSource, t: Text, links: Links): string {
+  const rs = v.rows(run.snapshot);
+  const body = header(run, rs, t, links) + criteriaTable(run, t) + scopeTable(run, t) + stepsTable(rs, t) +
+    evidence(run, t) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
+  return page(t, `${run.snapshot.meta.get("KEY") ?? "run"} · rei-relay`, body);
+}

@@ -19,6 +19,7 @@ flowchart TB
         SRV["server/ (planned)<br/>rei-relay serve, a local page"]
     end
     APP["app/<br/>use cases: new, step, run, approve, status, export, report"]
+    REP["report/<br/>pure rendering: run data in, HTML out"]
     DOM["domain/<br/>pure decisions: next step, gates, stale checks,<br/>workflows, agents, config, file formats"]
     PORTS["ports/<br/>interfaces: RunStore, Vcs, Agents, Shell,<br/>Notifier, Approver, Files, Clock, Output"]
     ADP["adapters/<br/>node:fs, git, rei / claude / custom agents,<br/>osascript / notify-send, /dev/tty"]
@@ -26,6 +27,8 @@ flowchart TB
     SRV --> APP
     APP --> DOM
     APP --> PORTS
+    APP --> REP
+    REP --> DOM
     ADP -. implements .-> PORTS
     ADP --> DOM
     CLI -. "compose.ts wires" .-> ADP
@@ -36,7 +39,8 @@ flowchart TB
 | `src/domain/` | Every decision, as pure functions over data: which step runs next, why a step may not run, whether a check is stale, how settings rank, the formats of the run files | nothing outside `domain/` | models and pure services |
 | `src/ports/` | The interfaces between the use cases and the world | `domain/` types | injection tokens / abstract classes |
 | `src/adapters/` | The real implementations: files, git, child processes, the terminal | `ports/`, `domain/`, `node:*` | providers |
-| `src/app/` | The use cases: one function per command, built from domain decisions and port calls | `domain/`, `ports/` | facade services |
+| `src/report/` | The HTML pages: a run's state, criteria, scope, steps and evidence, and the index of runs. Pure like `domain/`: it gets a run as data and returns a string, and its "what's next" line is `domain/next-step.ts`'s answer, so the page and `rei-relay run` never disagree | `domain/` | presentational components |
+| `src/app/` | The use cases: one function per command, built from domain decisions and port calls | `domain/`, `ports/`, `report/` | facade services |
 | `src/cli/` | Argument parsing, exit codes, and `compose.ts`, the one place that picks the real adapters | everything | routes and components, plus the app module's providers |
 
 ### The four rules
@@ -126,11 +130,3 @@ The same idea, with file times instead of history, covers approvals: a PLAN.md e
   Some rules are enforced twice on purpose (`nextStep` won't offer a second fix, and the fix gate
   refuses one): break one and the smoke suite still passes, so the unit test is the one that
   guards it.
-
-## Not in `src/` yet
-
-`lib/report.mjs` (with `lib/markdown.mjs` and `lib/report-text.mjs`) draws the HTML report and is
-called as a script by `app/commands.ts`. It reads the run files itself; moving it into `src/`,
-on top of `domain/run-files.ts`, comes with `rei-relay serve`, which needs the same data. That also
-removes the report's own copy of the "what's next" line, which today mirrors `domain/next-step.ts`
-by hand.

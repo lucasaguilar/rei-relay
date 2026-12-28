@@ -26,7 +26,7 @@ describe("nextStep: from a new run to the plan approval", () => {
 
   it("waits for you on a draft task", () => {
     const n = nextStep(run({ history: ["intake pass"], task: DRAFT_TASK }));
-    expect(n).toEqual({ kind: "wait", message: "review TASK.md, then: rei-relay approve K task" });
+    expect(n).toEqual({ kind: "wait", reason: "task", message: "review TASK.md, then: rei-relay approve K task" });
   });
 
   it("goes on with a draft you approved", () => {
@@ -42,7 +42,7 @@ describe("nextStep: from a new run to the plan approval", () => {
     const n = nextStep(
       run({ meta: WT, history: ["intake pass", "analyze blocked"], task: READY_TASK, files: { "TASK.md": 1, "ANALYSIS.md": 2 } }),
     );
-    expect(n.kind).toBe("wait");
+    expect(n).toMatchObject({ kind: "wait", reason: "answer" });
   });
 
   it("analyzes again once TASK.md holds the answers", () => {
@@ -63,7 +63,7 @@ describe("nextStep: from a new run to the plan approval", () => {
     const base = { meta: WT, task: READY_TASK, files: { "TASK.md": 1, "ANALYSIS.md": 2 } };
     expect(stepOf(nextStep(run({ ...base, history: ["intake pass", "analyze pass"] })))).toBe("plan");
     const n = nextStep(run({ ...base, history: ["intake pass", "analyze pass", "plan pass"], files: { ...base.files, "PLAN.md": 3 } }));
-    expect(n).toEqual({ kind: "wait", message: "review PLAN.md, then: rei-relay approve K plan" });
+    expect(n).toEqual({ kind: "wait", reason: "plan", message: "review PLAN.md, then: rei-relay approve K plan" });
   });
 
   it("plans again when the analysis ran after the plan", () => {
