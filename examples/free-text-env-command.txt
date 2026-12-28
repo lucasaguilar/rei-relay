@@ -1,0 +1,1 @@
+el comando /env de rei solo muestra las variables OLLAMA_, deberia mostrar todas las de rei agrupadas por proveedor o tema, y las claves o tokens enmascarados
