@@ -1,0 +1,204 @@
+// What each step does once its gate let it through (gates.ts decides whether it may run). A step
+// passes or fails on files and exit codes, never on what an agent says about itself.
+
+import { join } from "node:path";
+import { agentOf, modeOf } from "../domain/agents.js";
+import {
+  analysisStatus, auditVerdict, defaultVerify, outsidePlan, planFiles, taskProblem, taskReady,
+} from "../domain/agent-output.js";
+import { expandPath } from "../domain/config.js";
+import { diffTooBig } from "../domain/gates.js";
+import type { StepName } from "../domain/workflow.js";
+import { inWorkflow } from "../domain/workflow.js";
+import type { RunStore } from "../ports/index.js";
+import { Refusal, setting, type Context } from "./context.js";
+import { DEFAULT_DIFF_MAX_CHARS } from "./new-run.js";
+import { writePrompt } from "./prompts.js";
+
+export interface StepResult {
+  readonly result: "pass" | "fail" | "blocked";
+  readonly detail?: string;
+}
+
+const pass = (detail?: string): StepResult => (detail ? { result: "pass", detail } : { result: "pass" });
+const fail = (detail: string): StepResult => ({ result: "fail", detail });
+const DEFAULT_WORKTREES_DIR = "{parent}/worktrees/{repo}";
+
+/** The worktree's folder; the gate checked the run has one, this checks it's still there. */
+function worktreeOf(ctx: Context, run: RunStore): string {
+  const wt = run.meta().get("WORKTREE");
+  if (!wt || !ctx.files.isDir(wt)) throw new Refusal("no worktree yet: run 'rei-relay step <KEY> worktree'");
+  return wt;
+}
+
+/** Runs the step's agent. Undefined when it worked, or the failure to record. */
+function callAgent(ctx: Context, run: RunStore, step: StepName, out: string, workspace: string, prompt: string): StepResult | undefined {
+  const agent = agentOf(run.meta(), step);
+  const code = ctx.agents.run({
+    agent, step, mode: modeOf(step), workspace, promptFile: prompt, outFile: run.path(out), errFile: run.path(`logs/${step}.err`),
+  });
+  return code === 0 ? undefined : fail(`${agent} failed, see logs/${step}.err`);
+}
+
+const text = (run: RunStore, file: string): string => run.read(file) ?? "";
+
+function intake(ctx: Context, run: RunStore): StepResult {
+  const meta = run.meta();
+  const key = meta.get("KEY") ?? "";
+  const template = ctx.files.read(join(ctx.paths.home, "templates", "TASK.md")) ?? "";
+  const prompt = writePrompt(ctx, run, "intake", [["KEY", key], ["TEMPLATE", template], ["SOURCE", text(run, "SOURCE.md")]]);
+  const failed = callAgent(ctx, run, "intake", "TASK.md", meta.get("REPO") ?? "", prompt);
+  if (failed) return failed;
+  const problem = taskProblem(text(run, "TASK.md"));
+  if (problem) return fail(problem);
+  return taskReady(run.read("TASK.md"), run.exists("approved/task"))
+    ? pass("criteria taken from the source")
+    : pass(`draft: review TASK.md, then 'rei-relay approve ${key} task'`);
+}
+
+function worktree(ctx: Context, run: RunStore): StepResult {
+  const meta = run.meta();
+  const key = meta.get("KEY") ?? "";
+  const repo = meta.get("REPO") ?? "";
+  const base = meta.get("BASE") ?? "";
+  const branch = meta.get("BRANCH");
+  const log = run.path("logs/worktree.out");
+  const plain = () => join(expandPath(setting(ctx, "RELAY_WORKTREES_DIR", DEFAULT_WORKTREES_DIR), repo, ctx.paths.userHome), key);
+  let wt: string;
+  if (branch) {
+    // The branch is someone's work, often open in their own worktree, where git won't check it out
+    // again. Audit a detached copy of its commit: the branch never moves, and the audit judges one
+    // fixed version of it, diffed from where it left the base.
+    wt = plain();
+    if (!ctx.vcs.addWorktree(repo, ["--detach", wt, branch], log)) throw new Refusal(`could not check out ${branch}, see logs/worktree.out`);
+    run.appendMeta("BRANCH_SHA", ctx.vcs.head(wt));
+  } else if (ctx.files.exists(join(repo, ".wt-bro", "wt"))) {
+    // The repo's own worktree tool knows its setup (links, installs): use it when there is one.
+    const tool = join(repo, ".wt-bro", "wt");
+    if (ctx.shell.exec(tool, ["feat", key, "--base", base, "--no-editor"], repo, log) !== 0) {
+      throw new Refusal("could not create the worktree, see logs/worktree.out");
+    }
+    wt = ctx.shell.capture(tool, ["path", "feat", key], repo) ?? "";
+  } else {
+    wt = plain();
+    if (!ctx.vcs.addWorktree(repo, ["-b", `feat/${key}`, wt, base], log)) throw new Refusal("could not create the worktree, see logs/worktree.out");
+  }
+  giveReiConfig(ctx, repo, wt);
+  linkNodeModules(ctx, repo, wt);
+  run.appendMeta("WORKTREE", wt);
+  // The audit diffs against this commit, so later moves of the base branch don't leak into it.
+  run.appendMeta("BASE_SHA", branch ? ctx.vcs.mergeBase(repo, base, branch) : ctx.vcs.head(wt));
+  return pass(wt);
+}
+
+/**
+ * .rei/ is git-ignored, so a new worktree has no REI config and every rei call in it fails with
+ * "no configuration found". Copy the main checkout's, without REI_WORKSPACE_PATH: that line points
+ * at the main checkout, and REI must work on the worktree.
+ */
+function giveReiConfig(ctx: Context, repo: string, wt: string): void {
+  const env = ctx.files.read(join(repo, ".rei", ".env"));
+  if (env === undefined || ctx.files.exists(join(wt, ".rei", ".env"))) return;
+  ctx.files.write(join(wt, ".rei", ".env"), env.split("\n").filter((l) => !l.startsWith("REI_WORKSPACE_PATH=")).join("\n"));
+}
+
+/**
+ * node_modules is git-ignored too, so verify in a new worktree can't find tsc or the test runner.
+ * Link the main checkout's, as wt-bro does: an install per worktree is slow and rarely differs.
+ */
+function linkNodeModules(ctx: Context, repo: string, wt: string): void {
+  const nm = join(repo, "node_modules");
+  if (ctx.files.isDir(nm) && !ctx.files.exists(join(wt, "node_modules"))) ctx.files.symlink(nm, join(wt, "node_modules"));
+}
+
+function analyze(ctx: Context, run: RunStore): StepResult {
+  const wt = worktreeOf(ctx, run);
+  const prompt = writePrompt(ctx, run, "analyze", [["TASK", text(run, "TASK.md")]]);
+  const failed = callAgent(ctx, run, "analyze", "ANALYSIS.md", wt, prompt);
+  if (failed) return failed;
+  switch (analysisStatus(run.read("ANALYSIS.md"))) {
+    case "ready": return pass();
+    case "blocked": return { result: "blocked", detail: "answer the questions in ANALYSIS.md, update TASK.md, rerun" };
+    default: return fail("no STATUS line");
+  }
+}
+
+function plan(ctx: Context, run: RunStore): StepResult {
+  const wt = worktreeOf(ctx, run);
+  const analysis = inWorkflow(run.meta(), "analyze")
+    ? text(run, "ANALYSIS.md")
+    : "None: this workflow has no analysis step. Read the code you need before planning.";
+  // A new plan needs a new approval.
+  run.remove("approved/plan");
+  const prompt = writePrompt(ctx, run, "plan", [["TASK", text(run, "TASK.md")], ["ANALYSIS", analysis]]);
+  const failed = callAgent(ctx, run, "plan", "PLAN.md", wt, prompt);
+  if (failed) return failed;
+  if (planFiles(text(run, "PLAN.md")).length === 0) return fail("PLAN.md lists no files");
+  return pass(`review PLAN.md, then 'rei-relay approve ${run.meta().get("KEY") ?? ""} plan'`);
+}
+
+function implement(ctx: Context, run: RunStore): StepResult {
+  const prompt = writePrompt(ctx, run, "implement", [["TASK", text(run, "TASK.md")], ["PLAN", text(run, "PLAN.md")]]);
+  // Its own claims don't count: verify, scope and audit decide.
+  return callAgent(ctx, run, "implement", "IMPLEMENT.md", worktreeOf(ctx, run), prompt) ?? pass();
+}
+
+function verify(ctx: Context, run: RunStore): StepResult {
+  const wt = worktreeOf(ctx, run);
+  const command =
+    run.meta().get("VERIFY") ||
+    defaultVerify(ctx.files.exists(join(wt, "package.json")), ctx.files.exists(join(wt, "tsconfig.json")));
+  if (!command) throw new Refusal(`no verify command: pass --verify to 'rei-relay new', or add VERIFY=<cmd> to ${run.path("meta")}`);
+  const code = ctx.shell.run(command, wt, run.path("verify.log"));
+  // What the auditor is told about verify: the command, its exit code and the end of its output,
+  // where test runners print their totals.
+  const log = text(run, "verify.log").replace(/\n$/, "");
+  const tail = log ? `${log.split("\n").slice(-25).join("\n")}\n` : "";
+  run.write("verify-summary.txt", `Command: ${command}\nResult: exit ${code}\nLast lines of its output:\n${tail}`);
+  return code === 0 ? pass() : fail(`'${command}' exited ${code}, see verify.log`);
+}
+
+function scope(ctx: Context, run: RunStore): StepResult {
+  const wt = worktreeOf(ctx, run);
+  const changed = ctx.vcs.changedFiles(wt, run.meta().get("BASE_SHA") ?? "");
+  run.write("changed-files.txt", changed.map((f) => `${f}\n`).join(""));
+  if (changed.length === 0) return fail("nothing changed");
+  const extra = outsidePlan(changed, planFiles(text(run, "PLAN.md")));
+  return extra.length === 0 ? pass(`${changed.length} files, all in the plan`) : fail(`outside the plan: ${extra.join(" ")} `);
+}
+
+function audit(ctx: Context, run: RunStore): StepResult {
+  const wt = worktreeOf(ctx, run);
+  const meta = run.meta();
+  const diff = ctx.vcs.fullDiff(wt, meta.get("BASE_SHA") ?? "");
+  run.write("change.diff", diff);
+  const tooBig = diffTooBig(Buffer.byteLength(diff), Number(meta.get("DIFF_MAX_CHARS") || DEFAULT_DIFF_MAX_CHARS));
+  if (tooBig) throw new Refusal(tooBig);
+  // The implementer's own reports, for the auditor to check rather than trust.
+  let claims = run.read("IMPLEMENT.md") ?? "";
+  if (run.exists("FIX.md")) claims += `\nAfter the fix round:\n${text(run, "FIX.md")}`;
+  if (claims.length === 0) claims = "None: the change was written outside rei-relay.\n";
+  run.write("claims.md", claims);
+  const planText = run.exists("PLAN.md") ? text(run, "PLAN.md") : "No plan: this change was written outside rei-relay. Judge it against the task alone.";
+  const prompt = writePrompt(ctx, run, "audit", [
+    ["TASK", text(run, "TASK.md")], ["PLAN", planText], ["VERIFY", text(run, "verify-summary.txt")],
+    ["CLAIMS", claims], ["DIFF", diff],
+  ]);
+  const failed = callAgent(ctx, run, "audit", "AUDIT.md", wt, prompt);
+  if (failed) return failed;
+  switch (auditVerdict(run.read("AUDIT.md"))) {
+    case "pass": return pass();
+    case "changes":
+      return fail(inWorkflow(meta, "fix") ? `changes requested: rei-relay step ${meta.get("KEY") ?? ""} fix` : "changes requested: read AUDIT.md");
+    default: return fail("no VERDICT line");
+  }
+}
+
+function fix(ctx: Context, run: RunStore): StepResult {
+  const prompt = writePrompt(ctx, run, "fix", [["TASK", text(run, "TASK.md")], ["PLAN", text(run, "PLAN.md")], ["AUDIT", text(run, "AUDIT.md")]]);
+  return callAgent(ctx, run, "fix", "FIX.md", worktreeOf(ctx, run), prompt) ?? pass("now: verify, scope, audit");
+}
+
+export const STEPS: Record<StepName, (ctx: Context, run: RunStore) => StepResult> = {
+  intake, worktree, analyze, plan, implement, verify, scope, audit, fix,
+};

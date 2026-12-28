@@ -1,0 +1,70 @@
+// rei-relay step and rei-relay run: one step with its gate and its record, or the next steps one
+// after another until a person is needed, a step fails or the run is done.
+
+import { refusal } from "../domain/gates.js";
+import { nextStep } from "../domain/next-step.js";
+import { isStepName } from "../domain/workflow.js";
+import type { Outcome } from "../ports/index.js";
+import { Refusal, setting, type Context } from "./context.js";
+import { STEPS } from "./steps.js";
+
+export function findRun(ctx: Context, key: string): string {
+  const dir = ctx.index.lookup(key);
+  if (!dir) throw new Refusal(`no run named ${key} (start one with: rei-relay new ${key} ...)`);
+  return dir;
+}
+
+/** Runs one step and records it. True when it passed; a Refusal when its gate said no. */
+export function runStep(ctx: Context, key: string, step: string): boolean {
+  const run = ctx.openRun(findRun(ctx, key));
+  if (!isStepName(step)) throw new Refusal(`step: unknown step '${step}'`);
+  const why = refusal(step, run.snapshot(), { allowSelfAudit: setting(ctx, "RELAY_ALLOW_SELF_AUDIT") === "1" });
+  if (why) throw new Refusal(why);
+  const start = ctx.clock.nowMs();
+  const { result, detail = "" } = STEPS[step](ctx, run);
+  const seconds = Math.floor((ctx.clock.nowMs() - start) / 1000);
+  // steps.tsv is the run's history: the report and every gate read only this file.
+  run.appendStep({ at: ctx.clock.nowIso(), step, result, seconds, detail });
+  ctx.output.out(`rei-relay: ${step} -> ${result} (${seconds}s)${detail ? ` - ${detail}` : ""}`);
+  return result === "pass";
+}
+
+export type RunExit = 0 | 1 | 2;
+
+/** Exit codes, for whoever calls it: 0 the run is done, 2 it waits for you, 1 a step failed. */
+export function runUntilStop(ctx: Context, key: string): RunExit {
+  const dir = findRun(ctx, key);
+  let last = "";
+  let ran = 0;
+  let outcome: Outcome;
+  let message: string;
+  let code: RunExit;
+  for (;;) {
+    const next = nextStep(ctx.openRun(dir).snapshot());
+    if (next.kind === "wait") [outcome, message, code] = ["waiting", `waiting for you: ${next.message}`, 2];
+    else if (next.kind === "done") [outcome, message, code] = ["done", `done: ${next.message}`, 0];
+    else if (next.kind === "stop") [outcome, message, code] = ["stopped", `stopped: ${next.message}`, 1];
+    // A step that didn't pass comes back as the next step. Running it again would give the same
+    // answer from the same files, so stop and say so; 'rei-relay run' again is the retry.
+    else if (next.step === last) {
+      [outcome, message, code] = ["stopped", `stopped: ${next.step} did not pass, see ${dir}/steps.tsv and logs/${next.step}.err; then: rei-relay run ${key}`, 1];
+    } else {
+      ran += 1;
+      if (ran > 30) throw new Refusal("run: over 30 steps in one run, which no workflow needs");
+      last = next.step;
+      try {
+        runStep(ctx, key, next.step);
+      } catch (e) {
+        // A refusal ends the step, not the run: the next lap sees the same step and stops.
+        if (!(e instanceof Refusal)) throw e;
+        ctx.output.err(`rei-relay: ${e.message}`);
+      }
+      continue;
+    }
+    break;
+  }
+  ctx.output.out(`rei-relay: ${message}`);
+  // Only after real work: a run with nothing to do answers at once, while you are still looking.
+  if (ran > 0) ctx.notifier.notify(outcome, key, message);
+  return code;
+}
