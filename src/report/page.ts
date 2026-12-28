@@ -64,6 +64,9 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .controls p{margin:8px 0 0;font-size:13px}.controls .msg{margin-top:8px;font:13px var(--mono);color:var(--warn)}
 .controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
 .controls button:disabled{opacity:.5;cursor:wait}
+.controls textarea{display:block;width:100%;min-height:180px;font:13px/1.5 var(--mono);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:10px;margin:10px 0}
+.controls select{font:14px var(--sans);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:8px;margin:10px 8px 0 0}
+.controls label{display:inline-block;font:12px var(--mono);color:var(--dim);margin-right:4px}
 .controls input{font:14px var(--mono);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:8px 10px;margin:10px 8px 0 0}`;
 
 export const page = (t: Text, title: string, body: string): string =>
@@ -92,3 +95,17 @@ export interface Controls {
   /** The gate waiting for you, and a fingerprint of the file as this page shows it. */
   readonly approve?: { readonly gate: string; readonly hash: string };
 }
+
+/** The index's form for a new run, for a paired browser; undefined on a static report. */
+export interface NewRunForm {
+  readonly paired: boolean;
+  readonly repos: readonly string[];
+  readonly workflows: readonly { readonly name: string; readonly description: string; readonly needsBranch: boolean }[];
+}
+
+/** The pairing box, the same on every page: the code is typed once per browser. */
+export const pairingBox = (pairNote: string, placeholder: string, label: string, key = ""): string =>
+  `<div class="controls" data-key="${esc(key)}"><p class="mut">${esc(pairNote)}</p>` +
+  `<input id="pair-code" autocomplete="off" placeholder="${esc(placeholder)}">` +
+  `<button data-action="pair">${esc(label)}</button><div class="msg"></div></div>`;
+

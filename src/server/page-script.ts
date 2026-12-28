@@ -3,7 +3,8 @@
 
 export const PAGE_JS = `(() => {
   const me = document.currentScript, version = me.dataset.version, src = me.dataset.src;
-  const typing = () => document.activeElement && document.activeElement.tagName === "INPUT";
+  // Never reload over what the person is writing: a pasted ticket would be lost.
+  const typing = () => [...document.querySelectorAll("input, textarea")].some((e) => e.value || e === document.activeElement);
   // Ask for the page's version every two seconds and reload when the run changed. Polling, not a
   // socket: it survives serve restarting, and a run's files change a few times a minute.
   setInterval(async () => {
@@ -26,8 +27,14 @@ export const PAGE_JS = `(() => {
     const box = button.closest(".controls"), key = box.dataset.key, msg = box.querySelector(".msg");
     const path = "/run/" + encodeURIComponent(key);
     let result;
-    if (button.dataset.action === "pair") {
-      result = await post("/pair", { code: box.querySelector("#pair-code").value });
+    const val = (id) => box.querySelector("#" + id).value;
+    if (button.dataset.action === "new") {
+      button.disabled = true;
+      const fields = { key: val("nr-key"), repo: val("nr-repo"), workflow: val("nr-workflow"), branch: val("nr-branch"), text: val("nr-text") };
+      result = await post("/new", fields);
+      if (result[0]) { for (const e of box.querySelectorAll("input, textarea")) e.value = ""; location.href = "/run/" + encodeURIComponent(result[1]); return; }
+    } else if (button.dataset.action === "pair") {
+      result = await post("/pair", { code: val("pair-code") });
     } else if (button.dataset.action === "approve") {
       const gate = button.dataset.gate;
       const typed = prompt("Type the run key (" + key + ") to approve the " + gate + ":");

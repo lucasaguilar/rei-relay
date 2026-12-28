@@ -3,6 +3,7 @@
 // carries JSON (a cross-site form can't), and, past pairing, a paired browser's session.
 
 import { approveFromPage, startRun } from "../app/actions.js";
+import { newRunFromPage } from "../app/new-from-page.js";
 import { Refusal, type Context } from "../app/context.js";
 import { sessionCookie, type Pairing } from "./pairing.js";
 import type { Request, Response } from "./routes.js";
@@ -48,6 +49,19 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     return json(200, "paired", { "Set-Cookie": sessionCookie(session) });
   }
   if (!pairing.knows(req.cookie)) return json(401, "pair this browser first, with the code at serve's terminal");
+
+  if (path === "/new") {
+    try {
+      const key = newRunFromPage(ctx, {
+        key: field(body, "key"), repo: field(body, "repo"), workflow: field(body, "workflow"),
+        text: field(body, "text"), branch: field(body, "branch"),
+      });
+      return json(200, key);
+    } catch (e) {
+      if (e instanceof Refusal) return json(409, e.message);
+      throw e;
+    }
+  }
 
   const m = /^\/run\/([^/]+)\/(approve|run)$/.exec(path);
   if (!m) return json(404, "not found");

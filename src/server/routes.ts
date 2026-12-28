@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { controlsFor } from "../app/actions.js";
 import { Refusal, type Context } from "../app/context.js";
+import { newRunForm } from "../app/new-from-page.js";
 import { indexPage, runPage, serverLinks } from "../app/report.js";
 import { post, type ServerState } from "./actions.js";
 import { PAGE_JS } from "./page-script.js";
@@ -59,7 +60,8 @@ export function route(ctx: Context, req: Request, state: ServerState): Response 
 
   if (path === "/page.js") return { status: 200, type: "text/javascript; charset=utf-8", body: PAGE_JS };
   if (path === "/" || path === "/version") {
-    const page = indexPage(ctx, state.lang);
+    const form = state.pairing ? newRunForm(ctx, state.pairing.knows(req.cookie)) : undefined;
+    const page = indexPage(ctx, state.lang, serverLinks, form);
     return path === "/" ? html(live(page, "/version")) : version(page);
   }
   const m = /^\/run\/([^/]+)(\/version)?$/.exec(path);

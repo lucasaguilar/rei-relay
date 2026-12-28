@@ -375,6 +375,8 @@ RELAY_VERIFY="true" quiet new CFG2 --repo "$T/repo" --text "x" >/dev/null 2>&1 |
 check "the environment beats the project config" 'grep -qx "VERIFY=true" "$HOME/myruns/repo/CFG2/meta"'
 RELAY_VERIFY="true" quiet new CFG3 --repo "$T/repo" --text "x" --verify "make check" >/dev/null 2>&1 || true
 check "--verify beats both" 'grep -qx "VERIFY=make check" "$HOME/myruns/repo/CFG3/meta"'
+"$RELAY" new "../escape" --repo "$T/repo" --text "x" >"$T/out" 2>&1 || true
+check "a run key is a name, not a path" 'grep -q "run keys use" "$T/out" && [[ ! -e $T/escape && ! -e $HOME/myruns/escape ]]'
 check "a second run with the same key is refused" '! quiet new CFG --repo "$T/repo" --text "x" >/dev/null 2>&1'
 quiet status >"$T/out" 2>&1 || true
 check "status lists runs from the index" 'grep -q "^CFG " "$T/out" && grep -q "^HAPPY " "$T/out"'
@@ -456,6 +458,22 @@ check "Run starts rei-relay run" '[[ "$(act /run/PAGE/run "{}")" == 200 ]]'
 for _ in $(seq 100); do get -b "$JAR" "$URL/run/PAGE" >/dev/null; grep -q "is running" "$T/body" || break; sleep 0.2; done
 check "... which runs the steps, its output in logs/run.log" \
   'grep -q "implement" "$T/runs/PAGE/steps.tsv" && grep -q "rei-relay: implement -> pass" "$T/runs/PAGE/logs/run.log"'
+get "$URL/" >/dev/null
+check "the index offers an unpaired browser only the pairing box" 'grep -q "pair-code" "$T/body" && ! grep -q "nr-text" "$T/body"'
+get -b "$JAR" "$URL/" >/dev/null
+check "a paired browser gets the new-run form, with your repos to pick from" \
+  'grep -q "nr-text" "$T/body" && grep -q "<option value=\"$T/repo\">" "$T/body" && grep -q "value=\"quick\"" "$T/body"'
+nr() { act /new "{\"key\":\"$1\",\"repo\":\"$2\",\"workflow\":\"quick\",\"branch\":\"\",\"text\":\"$3\"}"; }
+check "a new run from the page needs a paired browser" \
+  '[[ "$(get -X POST "${J[@]}" -d "{\"key\":\"WEB0\",\"repo\":\"$T/repo\",\"text\":\"x\"}" "$URL/new")" == 401 ]] && ! "$RELAY" status WEB0 >/dev/null 2>&1'
+check "... a repo from the list, not any folder" '[[ "$(nr WEB1 /tmp "add a.txt")" == 409 ]] && grep -q "not one of your repos" "$T/body"'
+check "... a key that is a name, not a path" '[[ "$(nr "..%2Fx" "$T/repo" "add a.txt")" == 409 && "$(nr "../x" "$T/repo" "add a.txt")" == 409 ]] && grep -q "run keys use" "$T/body"'
+check "... and a task" '[[ "$(nr WEB1 "$T/repo" "  ")" == 409 ]] && grep -q "paste the task" "$T/body"'
+check "a paired browser creates a run from a pasted task" \
+  '[[ "$(nr WEB1 "$T/repo" "add a.txt, from the page")" == 200 ]] && grep -q "from the page" "$T/runs/WEB1/SOURCE.md" && grep -qx "WORKFLOW=quick" "$T/runs/WEB1/meta"'
+get -b "$JAR" "$URL/run/WEB1" >/dev/null
+check "... whose page offers to run it" 'grep -q "data-action=\"run\"" "$T/body"'
+check "... and a key taken is refused" '[[ "$(nr WEB1 "$T/repo" "again")" == 409 ]] && grep -q "already exists" "$T/body"'
 "$RELAY" new PAGE2 --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null 2>&1
 "$RELAY" step PAGE2 intake >/dev/null
 sleep 30 & HOLDER=$!

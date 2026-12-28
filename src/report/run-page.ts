@@ -5,7 +5,7 @@
 
 import { basename } from "../domain/config.js";
 import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
-import { fmtSecs, page, pill, resultCls, type Controls, type Links } from "./page.js";
+import { fmtSecs, page, pairingBox, pill, resultCls, type Controls, type Links } from "./page.js";
 import type { Text } from "./text.js";
 import * as v from "./view.js";
 
@@ -83,11 +83,7 @@ const GATE_FILE: Record<string, string> = { task: "TASK.md", plan: "PLAN.md" };
 // The buttons: drawn here, wired by the page's script, decided by app/actions.ts.
 function controls(c: Controls, t: Text): string {
   const k = `data-key="${esc(c.key)}"`;
-  if (!c.paired) {
-    return `<div class="controls" ${k}><p class="mut">${esc(t.controls.pairNote)}</p>` +
-      `<input id="pair-code" autocomplete="off" placeholder="${esc(t.controls.pairPlaceholder)}">` +
-      `<button data-action="pair">${esc(t.controls.pair)}</button><div class="msg"></div></div>`;
-  }
+  if (!c.paired) return pairingBox(t.controls.pairNote, t.controls.pairPlaceholder, t.controls.pair, c.key);
   if (c.running) return `<div class="controls" ${k}><p class="warn">${esc(t.controls.running)}</p></div>`;
   if (c.canRun) {
     return `<div class="controls" ${k}><button data-action="run">${esc(t.controls.run)}</button>` +
