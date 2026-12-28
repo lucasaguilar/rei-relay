@@ -7,9 +7,26 @@ import { basename } from "../domain/config.js";
 import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
 import { fmtSecs, page, pairingBox, pill, resultCls, type Controls, type Links } from "./page.js";
 import type { Text } from "./text.js";
+import { stages } from "./stages.js";
 import * as v from "./view.js";
 
 const hhmm = (at: string): string => at.slice(11, 16);
+
+const STATE_MARK: Record<string, string> = {
+  done: "✓", failed: "✗", running: "●", waiting: "✋", next: "→", stale: "↻", pending: "·", skipped: "–",
+};
+
+// Every stage of the workflow, who is in charge of it, and where it stands: the run at a glance.
+function stageBar(run: v.RunSource, t: Text): string {
+  const items = stages(run.snapshot, run.busy ?? false).map((s) => {
+    const name = s.name === "approve-task" ? t.stages.approveTask : s.name === "approve-plan" ? t.stages.approvePlan : s.name;
+    const who = s.who === "you" ? t.stages.you : s.who === "relay" ? "rei-relay" : v.actorLabel(s.who);
+    const tip = t.stages.state[s.state] + (s.detail ? `: ${s.detail}` : "");
+    return `<li class="stage st-${s.state}" title="${esc(tip)}"><span class="mark">${STATE_MARK[s.state] ?? ""}</span>` +
+      `<b>${esc(name)}</b><span class="who ${v.actorCls(s.who)}">${esc(who)}</span></li>`;
+  });
+  return `<ol class="stages" aria-label="${esc(t.stages.label)}">${items.join("")}</ol>`;
+}
 
 function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): string {
   const { meta } = run.snapshot;
@@ -24,7 +41,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): 
     (m("BASE_SHA") ? ` @ <code>${esc(m("BASE_SHA").slice(0, 7))}</code>` : "") +
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
-    `<div class="state ${cls}">${esc(state)}</div>` +
+    `<div class="state ${cls}">${esc(state)}</div>` + stageBar(run, t) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
       .map(([a, label]) => `<div class="tile"><b class="${v.actorCls(a)}">${fmtSecs(v.secondsBy(rs, a))}</b><span>${esc(label)}</span></div>`)

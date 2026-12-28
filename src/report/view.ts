@@ -15,6 +15,8 @@ export interface RunSource {
   readonly snapshot: RunSnapshot;
   read(file: string): string;
   readonly files: readonly string[];
+  /** Something holds the run's lock now: a step of it is running. */
+  readonly busy?: boolean;
 }
 
 export interface Row extends StepRecord {

@@ -9,11 +9,14 @@ import { runPage as renderRun } from "../report/run-page.js";
 import { text } from "../report/text.js";
 import type { RunSource } from "../report/view.js";
 import type { Context } from "./context.js";
+import { holderOf } from "./run-lock.js";
 import { findRun } from "./run-step.js";
 
 function source(ctx: Context, dir: string): RunSource {
   const run = ctx.openRun(dir);
-  return { dir, snapshot: run.snapshot(), read: (f) => run.read(f) ?? "", files: ctx.files.list(dir) };
+  return {
+    dir, snapshot: run.snapshot(), read: (f) => run.read(f) ?? "", files: ctx.files.list(dir), busy: holderOf(ctx, run) !== undefined,
+  };
 }
 
 const fileLinks: Links = { live: false, run: (_key, dir) => `file://${join(dir, "report.html")}`, index: () => undefined };

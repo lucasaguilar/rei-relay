@@ -60,6 +60,16 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .md hr{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--line-2),transparent)}
 .mut{color:var(--muted)}td.mut,p.mut{font-size:13px}.where{margin-top:6px;font-size:13px}
 .back{display:inline-block;margin-bottom:18px;font:13px var(--mono)}
+.stages{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0;padding:0}
+.stage{display:flex;flex-direction:column;min-width:92px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font:12px var(--mono)}
+.stage b{font:600 13px var(--sans);color:var(--text)}.stage .who{margin-top:2px}.stage .mark{font-weight:700;color:var(--dim)}
+.st-done{border-color:rgb(74 222 128/.35)}.st-done .mark{color:var(--ok)}
+.st-failed{border-color:rgb(248 113 113/.5);background:rgb(248 113 113/.07)}.st-failed .mark{color:var(--err)}
+.st-running{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 14px rgb(var(--accent-rgb)/.35)}.st-running .mark{color:var(--accent)}
+.st-waiting{border-color:var(--warn);background:rgb(251 191 36/.08)}.st-waiting .mark{color:var(--warn)}
+.st-next{border-color:var(--line-2);border-style:dashed}.st-next .mark{color:var(--accent)}
+.st-stale{opacity:.8;border-style:dashed}.st-stale .mark{color:var(--warn)}
+.st-pending,.st-skipped{opacity:.45}
 .controls{margin-top:14px;padding:14px 18px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--panel)}
 .controls p{margin:8px 0 0;font-size:13px}.controls .msg{margin-top:8px;font:13px var(--mono);color:var(--warn)}
 .controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}

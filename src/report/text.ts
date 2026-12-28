@@ -72,6 +72,16 @@ const en = {
     addRepo: "add a repo",
     add: "Add",
   },
+  stages: {
+    label: "Stages",
+    approveTask: "approve task",
+    approvePlan: "approve plan",
+    you: "you",
+    state: {
+      done: "done", failed: "did not pass", running: "running now", waiting: "waiting for you",
+      next: "next", stale: "passed, runs again on the new code", pending: "not yet", skipped: "not needed",
+    } as Record<string, string>,
+  },
   runs: "rei-relay runs",
   allRuns: "all runs",
   runCount: (n: number) => `${n} run(s)`,
@@ -152,6 +162,16 @@ const es: typeof en = {
     noRepos: "Todavía no hay repos: agregá el que quieras usar.",
     addRepo: "agregar repo",
     add: "Agregar",
+  },
+  stages: {
+    label: "Etapas",
+    approveTask: "aprobar tarea",
+    approvePlan: "aprobar plan",
+    you: "vos",
+    state: {
+      done: "hecho", failed: "no pasó", running: "corriendo ahora", waiting: "te espera",
+      next: "sigue", stale: "pasó, vuelve a correr sobre el código nuevo", pending: "todavía no", skipped: "no hizo falta",
+    } as Record<string, string>,
   },
   runs: "Corridas de rei-relay",
   allRuns: "todas las corridas",

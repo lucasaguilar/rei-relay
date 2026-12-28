@@ -197,6 +197,8 @@ check "report renders markdown evidence as HTML" 'grep -q "<h4>Acceptance criter
 check "report marks a step that ran again later as superseded" 'grep -q "superseded" "$H"'
 # HAPPY's last scope failed after its audit, which voids both: the page says what 'rei-relay run'
 # would stop on, because both come from the same rule.
+check "report shows every stage, who is in charge, and where it stands" \
+  'grep -q "<ol class=\"stages\"" "$H" && grep -q "st-done" "$H" && grep -q "<b>approve plan</b><span class=\"who a-you\">you" "$H"'
 check "report says what is left for you to do" 'grep -q "scope fail: outside the plan" "$H"'
 printf '%s\n' '[x](javascript:alert(1)) and [ok](https://example.com)' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >/dev/null 2>&1 || true
