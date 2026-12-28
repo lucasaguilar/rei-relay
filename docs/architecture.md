@@ -127,8 +127,10 @@ The same idea, with file times instead of history, covers approvals: a PLAN.md e
   refuses one): break one and the smoke suite still passes, so the unit test is the one that
   guards it.
 
-## Status of the move to TypeScript
+## Not in `src/` yet
 
-`bin/rei-relay` runs the TypeScript engine. The shell version is still there as
-`bin/rei-relay-sh` (with `lib/*.sh`) to compare against, and goes away in the next step.
-`lib/report.mjs` draws the HTML report and is called as a script; it moves into `src/` later.
+`lib/report.mjs` (with `lib/markdown.mjs` and `lib/report-text.mjs`) draws the HTML report and is
+called as a script by `app/commands.ts`. It reads the run files itself; moving it into `src/`,
+on top of `domain/run-files.ts`, comes with `rei-relay serve`, which needs the same data. That also
+removes the report's own copy of the "what's next" line, which today mirrors `domain/next-step.ts`
+by hand.

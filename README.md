@@ -360,8 +360,7 @@ npm run test:smoke     # end to end, through the command, with fake agents
 ```
 
 `bin/rei-relay` rebuilds `dist/` by itself when `src/` changed, so a checkout on your PATH never
-runs stale code. The shell version it replaced is still in `bin/rei-relay-sh`, for comparison,
-until it is removed.
+runs stale code.
 
 ## Working as a team
 
