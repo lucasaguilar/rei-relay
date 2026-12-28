@@ -1,0 +1,107 @@
+// The boundaries between rei-relay's use cases (app/) and the world: files, git, agents, the
+// terminal. app/ only sees these interfaces; adapters/ implement them; cli/ wires the real ones.
+// A test, or a future server, can wire others without touching a use case.
+
+import type { Mode } from "../domain/agents.js";
+import type { IndexEntry } from "../domain/run-index.js";
+import type { Meta, StepRecord } from "../domain/run-files.js";
+import type { RunSnapshot } from "../domain/snapshot.js";
+
+/** One run's folder: its meta, history and the files agents and checks write. */
+export interface RunStore {
+  readonly dir: string;
+  meta(): Meta;
+  appendMeta(key: string, value: string): void;
+  appendStep(record: StepRecord): void;
+  snapshot(): RunSnapshot;
+  /** A file of the run, by its path inside the folder (TASK.md, logs/plan.prompt). */
+  path(file: string): string;
+  read(file: string): string | undefined;
+  write(file: string, text: string): void;
+  exists(file: string): boolean;
+  /** Exists and isn't empty. */
+  hasContent(file: string): boolean;
+  remove(file: string): void;
+}
+
+export interface RunIndex {
+  lookup(key: string): string | undefined;
+  list(): IndexEntry[];
+  add(entry: IndexEntry): void;
+}
+
+export interface Vcs {
+  isRepo(dir: string): boolean;
+  currentBranch(repo: string): string;
+  commitExists(repo: string, ref: string): boolean;
+  /** Creates a worktree; the command's output goes to <log>. Returns false when it failed. */
+  addWorktree(repo: string, args: readonly string[], log: string): boolean;
+  head(dir: string): string;
+  mergeBase(repo: string, a: string, b: string): string;
+  changedFiles(worktree: string, base: string): string[];
+  fullDiff(worktree: string, base: string): string;
+}
+
+export interface AgentCall {
+  readonly agent: string;
+  readonly step: string;
+  readonly mode: Mode;
+  readonly workspace: string;
+  readonly promptFile: string;
+  /** Where the agent's answer goes, and its errors. */
+  readonly outFile: string;
+  readonly errFile: string;
+}
+
+export interface Agents {
+  /** Runs the agent and returns its exit code. */
+  run(call: AgentCall): number;
+}
+
+export interface Shell {
+  /** Runs <command> with bash in <cwd>, stdout and stderr to <log>. Returns the exit code. */
+  run(command: string, cwd: string, log: string): number;
+  /** Runs <program> with <args> in <cwd>, its output to <log>. Returns the exit code. */
+  exec(program: string, args: readonly string[], cwd: string, log: string): number;
+  /** Runs <program> and returns what it printed, trimmed; undefined when it failed. */
+  capture(program: string, args: readonly string[], cwd: string): string | undefined;
+  /** Runs <program> on the terminal's own output, with <input> on stdin. Returns the exit code. */
+  passthrough(program: string, args: readonly string[], env: Readonly<Record<string, string>>, input?: string): number;
+}
+
+export type Outcome = "waiting" | "done" | "stopped";
+
+export interface Notifier {
+  notify(outcome: Outcome, key: string, message: string): void;
+}
+
+export interface Approver {
+  /** False when there is no person at a terminal: agents run commands without one. */
+  hasTerminal(): boolean;
+  /** Shows <prompt> at the terminal and returns what the person typed. */
+  ask(prompt: string): string;
+}
+
+/** Files outside any run: a ticket, a workflow, a project config, what a worktree gets. */
+export interface Files {
+  /** The file's text, or undefined when it doesn't exist. */
+  read(path: string): string | undefined;
+  write(path: string, text: string): void;
+  exists(path: string): boolean;
+  isDir(path: string): boolean;
+  mkdir(path: string): void;
+  symlink(target: string, path: string): void;
+  /** The entries of a folder, sorted; none when it doesn't exist. */
+  list(dir: string): string[];
+}
+
+export interface Clock {
+  /** UTC, to the second, as steps.tsv has always written it. */
+  nowIso(): string;
+  nowMs(): number;
+}
+
+export interface Output {
+  out(line: string): void;
+  err(line: string): void;
+}
