@@ -112,6 +112,10 @@ fix       pass   <- the code changed: the verify above no longer counts
 verify    ?      <- the audit refuses to run until a verify passes here
 ```
 
+And the newest answer wins: a check counts only if its **last** run passed. A verify that passes,
+then fails on the same code, no longer vouches for it: something the history can't see changed
+(a file edited by hand in the worktree, a flaky test), and the run stops there instead of moving on.
+
 The same idea, with file times instead of history, covers approvals: a PLAN.md edited after
 `approve plan` was never approved (`domain/snapshot.ts` `planApproved`).
 

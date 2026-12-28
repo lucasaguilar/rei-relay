@@ -351,7 +351,8 @@ are always denied.
 ## Checks go stale
 
 A check only vouches for the code it saw. `audit` runs only when `verify` and `scope` passed
-after the last `implement` or `fix`. `implement` refuses when `TASK.md` or `PLAN.md` changed after
+after the last `implement` or `fix`, and their last run is the one that counts: a check that
+passes and then fails, even on the same code, has failed. `implement` refuses when `TASK.md` or `PLAN.md` changed after
 the plan was approved.
 
 ## Tests

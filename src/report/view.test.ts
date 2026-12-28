@@ -24,9 +24,9 @@ describe("stateOf", () => {
     expect(stateOf(s, en)).toEqual(["ok", en.state.doneReview]);
   });
 
-  it("is not done when a check ran again after the audit: the audit has to judge again", () => {
+  it("is not done when a check failed after the audit: that failure is the news", () => {
     const s = full(["implement pass", "verify pass", "scope pass", "audit pass", "scope fail"]);
-    expect(stateOf(s, en)).toEqual(["warn", en.state.next("audit", "rei-relay run K")]);
+    expect(stateOf(s, en)).toEqual(["bad", en.state.failed("scope fail", "")]);
   });
 
   it("names the failure, not the rerun, when the next step is one that failed", () => {

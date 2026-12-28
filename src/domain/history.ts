@@ -20,11 +20,15 @@ function lastIndex(steps: readonly StepRecord[], match: (record: StepRecord) => 
   return index;
 }
 
-/** True when <step>'s last pass comes after every run of the <since> steps. */
+/**
+ * True when <step>'s last run passed and came after every run of the <since> steps. The last run,
+ * not the last pass: a check that fails later on the same code voids its earlier pass, because
+ * something the history can't see changed (a file edited by hand, a flaky test).
+ */
 export function passedSince(steps: readonly StepRecord[], step: string, since: readonly string[]): boolean {
-  const passed = lastIndex(steps, (r) => r.step === step && r.result === "pass");
+  const ran = lastIndex(steps, (r) => r.step === step);
   const changed = lastIndex(steps, (r) => since.includes(r.step));
-  return passed > changed;
+  return ran > changed && steps[ran - 1]?.result === "pass";
 }
 
 /** True when <step> ran, pass or fail, after every run of the <since> steps. */

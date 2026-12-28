@@ -46,6 +46,8 @@ describe("refusal", () => {
   it("refuses an audit on stale checks", () => {
     const meta = { ...WT, AGENT_IMPLEMENT: "claude", AGENT_AUDIT: "rei" };
     expect(refusal("audit", run({ meta, history: ["implement pass", "verify pass", "fix pass"] }), OPTS)).toMatch(/^verify has not passed/);
+    // A verify that fails again on the same code takes its earlier pass with it.
+    expect(refusal("audit", run({ meta, history: ["implement pass", "verify pass", "scope pass", "verify fail"] }), OPTS)).toMatch(/^verify has not passed/);
     expect(refusal("audit", run({ meta, history: ["implement pass", "verify pass"] }), OPTS)).toMatch(/^scope has not passed/);
     expect(refusal("audit", run({ meta, history: ["implement pass", "verify pass", "scope pass"] }), OPTS)).toBeUndefined();
   });

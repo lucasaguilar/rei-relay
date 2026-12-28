@@ -152,9 +152,9 @@ check "report compares plan files with changed files" 'grep -q "scope-row" "$H"'
 check "report escapes what agents and tickets wrote" '! grep -q "<script>alert" "$H" && grep -q "&lt;script&gt;alert" "$H"'
 check "report renders markdown evidence as HTML" 'grep -q "<h4>Acceptance criteria</h4>" "$H" && grep -q "<li>" "$H"'
 check "report marks a step that ran again later as superseded" 'grep -q "superseded" "$H"'
-# HAPPY's last scope ran after its audit, so the audit has to judge again: the page says what
-# 'rei-relay run' would do, because both come from the same rule.
-check "report says what is left for you to do" 'grep -q "Next step: audit" "$H"'
+# HAPPY's last scope failed after its audit, which voids both: the page says what 'rei-relay run'
+# would stop on, because both come from the same rule.
+check "report says what is left for you to do" 'grep -q "scope fail: outside the plan" "$H"'
 printf '%s\n' '[x](javascript:alert(1)) and [ok](https://example.com)' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >/dev/null 2>&1 || true
 check "report links only http(s) URLs" '! grep -q "href=\"javascript:" "$H" && grep -q "href=\"https://example.com\"" "$H"'

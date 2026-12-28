@@ -17,9 +17,14 @@ describe("passedSince", () => {
     expect(passedSince(steps("implement pass", "verify pass", "fix pass"), "verify", ["implement", "fix"])).toBe(false);
   });
 
-  it("does not count a later failure as a pass, nor an earlier pass", () => {
-    expect(passedSince(steps("implement pass", "verify pass", "verify fail"), "verify", ["implement"])).toBe(true);
+  it("does not count an earlier pass", () => {
     expect(passedSince(steps("verify pass", "implement pass", "verify fail"), "verify", ["implement"])).toBe(false);
+  });
+
+  it("is voided by a later failure of the same check, even on the same code", () => {
+    // Something changed that the history can't see (a file edited by hand): the newest answer wins.
+    expect(passedSince(steps("implement pass", "verify pass", "verify fail"), "verify", ["implement"])).toBe(false);
+    expect(passedSince(steps("implement pass", "verify fail", "verify pass"), "verify", ["implement"])).toBe(true);
   });
 
   it("is true for any pass when the steps it depends on never ran", () => {
