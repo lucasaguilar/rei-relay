@@ -5,7 +5,9 @@ import { refusal } from "../domain/gates.js";
 import { nextStep } from "../domain/next-step.js";
 import { isStepName } from "../domain/workflow.js";
 import type { Outcome } from "../ports/index.js";
+import type { RunStore } from "../ports/index.js";
 import { Refusal, setting, type Context } from "./context.js";
+import { withRunLock } from "./run-lock.js";
 import { STEPS } from "./steps.js";
 
 export function findRun(ctx: Context, key: string): string {
@@ -14,9 +16,15 @@ export function findRun(ctx: Context, key: string): string {
   return dir;
 }
 
-/** Runs one step and records it. True when it passed; a Refusal when its gate said no. */
+/** Runs one step and records it. True when it passed; a Refusal when its gate said no, or the run is busy. */
 export function runStep(ctx: Context, key: string, step: string): boolean {
   const run = ctx.openRun(findRun(ctx, key));
+  if (!isStepName(step)) throw new Refusal(`step: unknown step '${step}'`);
+  return withRunLock(ctx, run, key, `rei-relay step ${step}`, () => stepHeld(ctx, run, step));
+}
+
+// The step itself, for a caller that already holds the run.
+function stepHeld(ctx: Context, run: RunStore, step: string): boolean {
   if (!isStepName(step)) throw new Refusal(`step: unknown step '${step}'`);
   const why = refusal(step, run.snapshot(), { allowSelfAudit: setting(ctx, "RELAY_ALLOW_SELF_AUDIT") === "1" });
   if (why) throw new Refusal(why);
@@ -34,6 +42,11 @@ export type RunExit = 0 | 1 | 2;
 /** Exit codes, for whoever calls it: 0 the run is done, 2 it waits for you, 1 a step failed. */
 export function runUntilStop(ctx: Context, key: string): RunExit {
   const dir = findRun(ctx, key);
+  // One hold for every step: between two of them, nothing else may slip in.
+  return withRunLock(ctx, ctx.openRun(dir), key, "rei-relay run", () => untilStop(ctx, key, dir));
+}
+
+function untilStop(ctx: Context, key: string, dir: string): RunExit {
   let last = "";
   let ran = 0;
   let outcome: Outcome;
@@ -53,7 +66,7 @@ export function runUntilStop(ctx: Context, key: string): RunExit {
       if (ran > 30) throw new Refusal("run: over 30 steps in one run, which no workflow needs");
       last = next.step;
       try {
-        runStep(ctx, key, next.step);
+        stepHeld(ctx, ctx.openRun(dir), next.step);
       } catch (e) {
         // A refusal ends the step, not the run: the next lap sees the same step and stops.
         if (!(e instanceof Refusal)) throw e;

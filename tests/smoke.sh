@@ -141,6 +141,22 @@ expect_ran "scope still sees a change to .rei-relay/config" HAPPY scope
 check "... and fails on it" '[[ "$(tail -1 "$T/runs/HAPPY/steps.tsv" | cut -f3)" == fail ]]'
 rm "$WT_HAPPY/.rei-relay/config"
 
+echo "# a run is busy while one of its steps runs: nothing else may move it"
+start_run BUSY
+sleep 30 & HOLDER=$!
+printf '%s\t%s\t%s\n' "$HOLDER" "2026-01-01T00:00:00Z" "rei-relay run" >"$T/runs/BUSY/lock"
+before="$(wc -l <"$T/runs/BUSY/steps.tsv")"
+"$RELAY" step BUSY verify >"$T/out" 2>&1 || true
+check "a step is refused while another process holds the run" \
+  'grep -q "BUSY is busy: rei-relay run has been running since" "$T/out" && [[ "$(wc -l <"$T/runs/BUSY/steps.tsv")" == "$before" ]]'
+"$RELAY" run BUSY >"$T/out" 2>&1 || true
+check "... and so is rei-relay run" 'grep -q "BUSY is busy" "$T/out" && [[ "$(wc -l <"$T/runs/BUSY/steps.tsv")" == "$before" ]]'
+kill "$HOLDER"; wait "$HOLDER" 2>/dev/null || true
+expect_pass "a lock whose process is gone (Ctrl-C, a crash) is taken over" BUSY verify
+check "... and a step lets go of the run when it ends" '[[ ! -e $T/runs/BUSY/lock ]]'
+"$RELAY" step BUSY plan >/dev/null 2>&1 || true
+check "... even when it was refused" '[[ ! -e $T/runs/BUSY/lock ]]'
+
 echo "# report: one HTML page per run, and an index"
 echo '<script>alert(1)</script>' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >"$T/out" 2>&1 || true
@@ -440,6 +456,16 @@ check "Run starts rei-relay run" '[[ "$(act /run/PAGE/run "{}")" == 200 ]]'
 for _ in $(seq 100); do get -b "$JAR" "$URL/run/PAGE" >/dev/null; grep -q "is running" "$T/body" || break; sleep 0.2; done
 check "... which runs the steps, its output in logs/run.log" \
   'grep -q "implement" "$T/runs/PAGE/steps.tsv" && grep -q "rei-relay: implement -> pass" "$T/runs/PAGE/logs/run.log"'
+"$RELAY" new PAGE2 --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null 2>&1
+"$RELAY" step PAGE2 intake >/dev/null
+sleep 30 & HOLDER=$!
+printf '%s\t%s\t%s\n' "$HOLDER" "2026-01-01T00:00:00Z" "rei-relay run" >"$T/runs/PAGE2/lock"
+get -b "$JAR" "$URL/run/PAGE2" >/dev/null
+check "a run moved from a terminal shows as busy in the page, with no Run button" \
+  'grep -q "is moving" "$T/body" && ! grep -q "data-action=\"run\"" "$T/body"'
+check "... and Run from the page is refused, saying who holds it" \
+  '[[ "$(act /run/PAGE2/run "{}")" == 409 ]] && grep -q "PAGE2 is busy" "$T/body"'
+kill "$HOLDER"; wait "$HOLDER" 2>/dev/null || true
 for _ in 1 2 3 4; do act /pair "{\"code\":\"AAAA-AAAA\"}" >/dev/null; done
 check "five wrong codes lock pairing, even for the right code" '[[ "$(act /pair "{\"code\":\"$CODE\"}")" == 403 ]] && grep -q "too many wrong codes" "$T/body"'
 kill $(lsof -tiTCP:"$PORT" -sTCP:LISTEN) 2>/dev/null || true

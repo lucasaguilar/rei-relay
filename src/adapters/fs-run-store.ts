@@ -39,6 +39,16 @@ export class FsRunStore implements RunStore {
     rmSync(this.path(file), { force: true });
   }
 
+  createExclusive(file: string, text: string): boolean {
+    try {
+      writeFileSync(this.path(file), text, { flag: "wx" }); // O_CREAT | O_EXCL: the OS picks one
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw e;
+    }
+  }
+
   meta(): Meta {
     return parseMeta(this.read("meta") ?? "");
   }

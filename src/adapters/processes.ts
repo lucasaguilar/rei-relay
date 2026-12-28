@@ -45,6 +45,17 @@ export const shell: Shell = {
     child.on("error", () => onExit(1));
     child.on("exit", (code: number | null) => onExit(code ?? 1));
   },
+
+  selfPid: () => process.pid,
+
+  isAlive(pid) {
+    try {
+      process.kill(pid, 0); // signal 0 sends nothing: it only asks whether the process exists
+      return true;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === "EPERM"; // exists, but isn't ours to signal
+    }
+  },
 };
 
 const git = (dir: string, ...args: string[]) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });

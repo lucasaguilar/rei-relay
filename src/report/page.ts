@@ -86,7 +86,7 @@ export interface Controls {
   readonly key: string;
   /** This browser typed the pairing code serve printed at its terminal. */
   readonly paired: boolean;
-  /** A run started from a page is still going. */
+  /** Something is moving the run now: a page's Run, a terminal, another serve. */
   readonly running: boolean;
   readonly canRun?: boolean;
   /** The gate waiting for you, and a fingerprint of the file as this page shows it. */

@@ -22,6 +22,8 @@ export interface RunStore {
   /** Exists and isn't empty. */
   hasContent(file: string): boolean;
   remove(file: string): void;
+  /** Writes <file> only if it doesn't exist, in one step: of two at once, exactly one gets true. */
+  createExclusive(file: string, text: string): boolean;
 }
 
 export interface RunIndex {
@@ -69,6 +71,10 @@ export interface Shell {
   passthrough(program: string, args: readonly string[], env: Readonly<Record<string, string>>, input?: string): number;
   /** Starts <program> without waiting, its output appended to <log>; <onExit> gets its exit code. */
   start(program: string, args: readonly string[], log: string, onExit: (code: number) => void): void;
+  /** This process's id, which a run's lock records. */
+  selfPid(): number;
+  /** Whether a process with this id still runs: a lock whose holder is gone is stale. */
+  isAlive(pid: number): boolean;
 }
 
 export type Outcome = "waiting" | "done" | "stopped";
