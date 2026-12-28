@@ -190,8 +190,15 @@ rei-relay: buttons: pair your browser with the code shown at this terminal
 rei-relay: pairing code: K7QF-2MXD
 ```
 
-Type it once in a run's page and that browser gets the buttons, for as long as `serve` runs.
-A page offers only what `rei-relay run` would do next:
+Type it once in any page and that browser gets the buttons, for as long as `serve` runs.
+
+**New run**, at the bottom of the index, is `rei-relay new` from the page: paste the ticket or a
+few lines, give it a key, pick the repo and the workflow. The text becomes the run's `SOURCE.md`,
+and you go on from its page. The repo is picked from a list, never typed: the repos your runs
+already use, plus any you list in `RELAY_REPOS` (`~/www/rei:~/www/other`) in your user config.
+After that, `serve` is the only command you need.
+
+A run's page offers only what `rei-relay run` would do next:
 - **Run the next steps** starts `rei-relay run KEY`, its output in the run's `logs/run.log`. It
   stops where the command stops: an approval, a failure, or the end. Stopping `serve` stops it.
 - **Approve the plan** (or the task) shows up when the run waits for it, with `PLAN.md` open
@@ -392,6 +399,7 @@ None are needed. Each setting has one owner, so no file ever overrides another:
 | `RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT` | | user | a custom agent's commands |
 | `RELAY_ALLOW_SELF_AUDIT` | | user | `1` lets an agent audit its own work |
 | `RELAY_NOTIFY` | `auto` | user | `auto`, `off`, or a command: see Notifications |
+| `RELAY_REPOS` | | user | repos `serve`'s New run may start in, besides those your runs use: `~/www/rei:~/www/other` |
 | `RELAY_VERIFY` | detected | project | the verify command (`npx tsc --noEmit && npm test` for TypeScript) |
 | `RELAY_DIFF_MAX_CHARS` | `60000` | project | bigger diffs are not audited: they are audited worse and usually mean the task should be split |
 
