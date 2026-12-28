@@ -3,3 +3,5 @@
 # REI's state and settings when it works on this repo: personal, and .rei/.env holds API keys.
 .rei/
 rei.config.json
+node_modules/
+dist/

@@ -345,6 +345,22 @@ the plan was approved.
 
 `tests/smoke.sh` runs the gates end to end with fake agents in a scratch repo: no model, no network.
 
+## Developing rei-relay
+
+The engine is moving from bash to TypeScript, behind the same command and the same run files.
+Today `src/domain/` holds the logic in pure TypeScript (the next-step machine, the gates, config,
+workflows, agents), with unit tests, while `bin/rei-relay` still runs the bash version.
+
+```bash
+npm install
+npm run typecheck      # tsc --noEmit, tests included
+npm test               # unit tests (vitest)
+npm run test:smoke     # end to end, through the command, with fake agents
+```
+
+`tests/smoke.sh` only talks to the command, so it holds for both versions: the TypeScript one is
+done when it passes unchanged.
+
 ## Working as a team
 
 Several developers on one project, each running their own tasks:

@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { DRAFT_TASK, QUICK, READY_TASK, REVIEW, run } from "./__fixtures__/run.js";
+import { nextStep } from "./next-step.js";
+
+const WT = { WORKTREE: "/wt" };
+const stepOf = (n: ReturnType<typeof nextStep>) => (n.kind === "step" ? n.step : n.kind);
+
+/** A full-workflow run with an approved plan, after <history> beyond the plan. */
+const planned = (history: string[], extra: { audit?: string } = {}) =>
+  run({
+    meta: WT,
+    task: READY_TASK,
+    history: ["intake pass", "worktree pass", "analyze pass", "plan pass", "approve-plan pass", ...history],
+    files: { "TASK.md": 1, "ANALYSIS.md": 2, "PLAN.md": 3, "approved/plan": 4 },
+    ...extra,
+  });
+
+describe("nextStep: from a new run to the plan approval", () => {
+  it("starts with intake", () => {
+    expect(stepOf(nextStep(run()))).toBe("intake");
+  });
+
+  it("retries intake until it passes", () => {
+    expect(stepOf(nextStep(run({ history: ["intake fail"] })))).toBe("intake");
+  });
+
+  it("waits for you on a draft task", () => {
+    const n = nextStep(run({ history: ["intake pass"], task: DRAFT_TASK }));
+    expect(n).toEqual({ kind: "wait", message: "review TASK.md, then: rei-relay approve K task" });
+  });
+
+  it("goes on with a draft you approved", () => {
+    const n = nextStep(run({ history: ["intake pass"], task: DRAFT_TASK, files: { "approved/task": 1 } }));
+    expect(stepOf(n)).toBe("worktree");
+  });
+
+  it("analyzes once there is a worktree", () => {
+    expect(stepOf(nextStep(run({ meta: WT, history: ["intake pass", "worktree pass"], task: READY_TASK })))).toBe("analyze");
+  });
+
+  it("waits for answers when the analysis is blocked", () => {
+    const n = nextStep(
+      run({ meta: WT, history: ["intake pass", "analyze blocked"], task: READY_TASK, files: { "TASK.md": 1, "ANALYSIS.md": 2 } }),
+    );
+    expect(n.kind).toBe("wait");
+  });
+
+  it("analyzes again once TASK.md holds the answers", () => {
+    const n = nextStep(
+      run({ meta: WT, history: ["intake pass", "analyze blocked"], task: READY_TASK, files: { "ANALYSIS.md": 1, "TASK.md": 2 } }),
+    );
+    expect(stepOf(n)).toBe("analyze");
+  });
+
+  it("analyzes again when TASK.md changed after a passing analysis", () => {
+    const n = nextStep(
+      run({ meta: WT, history: ["intake pass", "analyze pass"], task: READY_TASK, files: { "ANALYSIS.md": 1, "TASK.md": 2 } }),
+    );
+    expect(stepOf(n)).toBe("analyze");
+  });
+
+  it("plans after the analysis, and waits for your approval", () => {
+    const base = { meta: WT, task: READY_TASK, files: { "TASK.md": 1, "ANALYSIS.md": 2 } };
+    expect(stepOf(nextStep(run({ ...base, history: ["intake pass", "analyze pass"] })))).toBe("plan");
+    const n = nextStep(run({ ...base, history: ["intake pass", "analyze pass", "plan pass"], files: { ...base.files, "PLAN.md": 3 } }));
+    expect(n).toEqual({ kind: "wait", message: "review PLAN.md, then: rei-relay approve K plan" });
+  });
+
+  it("plans again when the analysis ran after the plan", () => {
+    const n = nextStep(
+      run({ meta: WT, task: READY_TASK, history: ["intake pass", "analyze pass", "plan pass", "analyze pass"], files: { "TASK.md": 1, "ANALYSIS.md": 2 } }),
+    );
+    expect(stepOf(n)).toBe("plan");
+  });
+
+  it("waits again when PLAN.md changed after the approval", () => {
+    const s = run({
+      meta: WT,
+      task: READY_TASK,
+      history: ["intake pass", "analyze pass", "plan pass", "approve-plan pass"],
+      files: { "TASK.md": 1, "ANALYSIS.md": 2, "approved/plan": 3, "PLAN.md": 4 },
+    });
+    expect(nextStep(s).kind).toBe("wait");
+  });
+
+  it("skips the analysis in quick", () => {
+    const n = nextStep(run({ meta: { ...WT, STEPS: QUICK }, task: READY_TASK, history: ["intake pass", "worktree pass"] }));
+    expect(stepOf(n)).toBe("plan");
+  });
+});
+
+describe("nextStep: from the approval to the end", () => {
+  it("implements, then checks, then audits", () => {
+    expect(stepOf(nextStep(planned([])))).toBe("implement");
+    expect(stepOf(nextStep(planned(["implement pass"])))).toBe("verify");
+    expect(stepOf(nextStep(planned(["implement pass", "verify pass"])))).toBe("scope");
+    expect(stepOf(nextStep(planned(["implement pass", "verify pass", "scope pass"])))).toBe("audit");
+  });
+
+  it("implements again after a new approval", () => {
+    const n = nextStep(planned(["implement pass", "verify pass", "approve-plan pass"]));
+    expect(stepOf(n)).toBe("implement");
+  });
+
+  it("is done when the audit passed after the last code change", () => {
+    const n = nextStep(planned(["implement pass", "verify pass", "scope pass", "audit pass"]));
+    expect(n).toEqual({ kind: "done", message: "the audit passed after the last code change: review the diff and commit" });
+  });
+
+  it("fixes once when the audit asks for changes, then checks the fix again", () => {
+    const asked = { audit: "...\nVERDICT: changes\n" };
+    expect(stepOf(nextStep(planned(["implement pass", "verify pass", "scope pass", "audit fail"], asked)))).toBe("fix");
+    expect(stepOf(nextStep(planned(["implement pass", "verify pass", "scope pass", "audit fail", "fix pass"], asked)))).toBe("verify");
+  });
+
+  it("stops when the audit asks for changes again after the fix", () => {
+    const h = ["implement pass", "verify pass", "scope pass", "audit fail", "fix pass", "verify pass", "scope pass", "audit fail"];
+    const n = nextStep(planned(h, { audit: "VERDICT: changes" }));
+    expect(n).toEqual({ kind: "stop", message: "the audit asked for changes: review AUDIT.md yourself" });
+  });
+
+  it("stops when the audit failed without a verdict", () => {
+    const n = nextStep(planned(["implement pass", "verify pass", "scope pass", "audit fail"], { audit: "no verdict here" }));
+    expect(n.kind).toBe("stop");
+  });
+
+  it("audits again when verify ran after the audit", () => {
+    const n = nextStep(planned(["implement pass", "verify pass", "scope pass", "audit pass", "verify pass"]));
+    expect(stepOf(n)).toBe("audit");
+  });
+
+  it("in review, goes from the worktree straight to verify and audit", () => {
+    const base = { meta: { ...WT, STEPS: REVIEW }, task: READY_TASK };
+    expect(stepOf(nextStep(run({ ...base, history: ["intake pass", "worktree pass"] })))).toBe("verify");
+    expect(stepOf(nextStep(run({ ...base, history: ["intake pass", "worktree pass", "verify pass"] })))).toBe("audit");
+    const done = nextStep(run({ ...base, history: ["intake pass", "worktree pass", "verify pass", "audit pass"] }));
+    expect(done).toEqual({ kind: "done", message: "the audit passed: the branch is ready for your review" });
+  });
+});

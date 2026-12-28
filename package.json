@@ -1,0 +1,21 @@
+{
+  "name": "rei-relay",
+  "version": "0.1.0",
+  "description": "Run a coding task through agent steps, with deterministic gates between them.",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:lucasaguilar/rei-relay",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:smoke": "tests/smoke.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
