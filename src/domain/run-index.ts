@@ -19,6 +19,16 @@ export function parseIndex(text: string): IndexEntry[] {
 export const indexLine = (entry: IndexEntry): string => `${entry.key}\t${entry.dir}\n`;
 
 /**
+ * Why <key> can't name a run, or undefined. A key becomes a folder name, a branch (feat/<KEY>)
+ * and a line of the index, so it is a plain name: no slash, no "..", no tab, no leading dot.
+ */
+export function keyProblem(key: string): string | undefined {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(key) && !key.includes("..")
+    ? undefined
+    : `run keys use letters, digits, '.', '-' and '_', start with a letter or digit, and are at most 64 long: '${key}'`;
+}
+
+/**
  * The run folder for <key>, or undefined. The last entry wins, and one whose folder was deleted by
  * hand is skipped rather than trusted.
  */

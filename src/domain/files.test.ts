@@ -2,6 +2,7 @@
 // with runs written by the shell version.
 
 import { describe, expect, it } from "vitest";
+import { keyProblem } from "./run-index.js";
 import {
   analysisStatus, auditAskedChanges, auditVerdict, defaultVerify, notTheChange, outsidePlan, planFiles,
   taskProblem, taskReady,
@@ -77,5 +78,16 @@ describe("lines read from agents' files", () => {
     expect(defaultVerify(true, true)).toBe("npx tsc --noEmit && npm test");
     expect(defaultVerify(true, false)).toBe("npm test");
     expect(defaultVerify(false, true)).toBeUndefined();
+  });
+});
+
+
+describe("keyProblem", () => {
+  it("takes the keys tickets have", () => {
+    for (const k of ["REI-123", "PROJ_9", "v1.2-fix", "a"]) expect(keyProblem(k)).toBeUndefined();
+  });
+
+  it("refuses anything that could be a path or break a line", () => {
+    for (const k of ["", "../x", "a/b", ".hidden", "a..b", "a\tb", "-x", "x".repeat(65)]) expect(keyProblem(k)).toBeDefined();
   });
 });

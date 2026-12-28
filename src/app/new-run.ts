@@ -4,6 +4,7 @@
 import { join, resolve } from "node:path";
 import { AGENT_STEPS, resolveAgents, upper } from "../domain/agents.js";
 import { expandPath, parseConfig, PROJECT_KEYS } from "../domain/config.js";
+import { keyProblem } from "../domain/run-index.js";
 import { checkWorkflow, DEFAULT_WORKFLOW } from "../domain/workflow.js";
 import { Refusal, setting, type Context } from "./context.js";
 import { findWorkflow } from "./workflows.js";
@@ -39,6 +40,8 @@ function projectSettings(ctx: Context, repo: string): Map<string, string> {
 
 export function newRun(ctx: Context, args: NewRunArgs): string {
   const { key } = args;
+  const badKey = keyProblem(key);
+  if (badKey) throw new Refusal(`new: ${badKey}`);
   if (!args.repo) throw new Refusal("new: --repo is required");
   const repo = resolve(args.repo);
   if (!ctx.files.isDir(repo) || !ctx.vcs.isRepo(repo)) throw new Refusal(`new: ${repo} is not a git repository`);
