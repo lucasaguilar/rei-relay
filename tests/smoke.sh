@@ -359,6 +359,9 @@ check "--verify beats both" 'grep -qx "VERIFY=make check" "$HOME/myruns/repo/CFG
 check "a second run with the same key is refused" '! quiet new CFG --repo "$T/repo" --text "x" >/dev/null 2>&1'
 quiet status >"$T/out" 2>&1 || true
 check "status lists runs from the index" 'grep -q "^CFG " "$T/out" && grep -q "^HAPPY " "$T/out"'
+# A reader that stops early (head) closes the pipe: rei-relay must end quietly, as any CLI does.
+{ quiet status 2>"$T/err" | head -1 >/dev/null; } || true
+check "status piped to head ends quietly" '! grep -q "EPIPE\|Error" "$T/err"'
 
 echo
 [[ $failures -eq 0 ]] && echo "all passed" || { echo "$failures failed"; exit 1; }
