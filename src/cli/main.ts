@@ -8,6 +8,7 @@ import { Refusal, type Context } from "../app/context.js";
 import { newRun, type NewRunArgs } from "../app/new-run.js";
 import { runStep, runUntilStop } from "../app/run-step.js";
 import { workflowsListing } from "../app/workflows.js";
+import { serve } from "../server/serve.js";
 import { compose } from "./compose.js";
 
 const USAGE = `Usage:
@@ -21,6 +22,7 @@ const USAGE = `Usage:
   rei-relay status [<KEY>]
   rei-relay export <KEY>           copy the run's record into the worktree, to commit with the PR
   rei-relay report [<KEY>] [--lang en|es]   an HTML page for the run, or an index of every run
+  rei-relay serve [--port <n>] [--lang en|es]   every run as a local page that follows them live
 
 Order (workflow full): intake -> (approve task) -> worktree -> analyze -> plan -> (approve plan)
        -> implement -> verify -> scope -> audit -> [fix -> verify -> scope -> audit]
@@ -43,16 +45,23 @@ function parseNew(args: string[]): NewRunArgs {
   return parsed as unknown as NewRunArgs;
 }
 
-function parseReport(ctx: Context, args: string[]): { key?: string; lang: string } {
-  let lang = ctx.settings.get("RELAY_LANG") || "en";
-  let key: string | undefined;
+/** --lang and --port, as "--x v" or "--x=v"; anything else is the one positional argument. */
+function parseOptions(ctx: Context, args: string[]): { key?: string; lang: string; port?: string } {
+  const out: { key?: string; lang: string; port?: string } = { lang: ctx.settings.get("RELAY_LANG") || "en" };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
-    if (a === "--lang") lang = args[++i] ?? "";
-    else if (a.startsWith("--lang=")) lang = a.slice("--lang=".length);
-    else key = a;
+    const m = /^--(lang|port)(?:=(.*))?$/.exec(a);
+    if (m) out[m[1] as "lang" | "port"] = m[2] ?? args[++i] ?? "";
+    else out.key = a;
   }
-  return key ? { key, lang } : { lang };
+  return out;
+}
+
+function parsePort(value: string | undefined): number {
+  if (value === undefined) return 7788;
+  const port = Number(value);
+  if (!/^\d+$/.test(value) || port > 65535) throw new Refusal(`serve: --port must be a number from 0 to 65535, not '${value}'`);
+  return port;
 }
 
 /** Runs one command and returns its exit code. */
@@ -82,8 +91,14 @@ export function main(argv: string[], ctx: Context = compose()): number {
         exportRun(ctx, args[0]);
         return 0;
       case "report": {
-        const { key, lang } = parseReport(ctx, args);
+        const { key, lang } = parseOptions(ctx, args);
         return report(ctx, key, lang);
+      }
+      case "serve": {
+        const { key, lang, port } = parseOptions(ctx, args);
+        if (key) throw new Refusal(`serve: unexpected argument ${key}`);
+        serve(ctx, { port: parsePort(port), lang });
+        return 0; // the server keeps the process alive until Ctrl-C
       }
       case "workflows":
         for (const line of workflowsListing(ctx)) ctx.output.out(line);

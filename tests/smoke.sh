@@ -366,5 +366,31 @@ check "status lists runs from the index" 'grep -q "^CFG " "$T/out" && grep -q "^
 { quiet status 2>"$T/err" | head -1 >/dev/null; } || true
 check "status piped to head ends quietly" '! grep -q "EPIPE\|Error" "$T/err"'
 
+
+echo "# serve: every run as a local page, read-only"
+"$RELAY" serve --port 0 >"$T/serve.out" 2>&1 &
+SERVE_PID=$!
+for _ in $(seq 50); do grep -q "serving" "$T/serve.out" && break; sleep 0.1; done
+PORT="$(sed -n 's#.*http://127.0.0.1:\([0-9]*\)/.*#\1#p' "$T/serve.out")"
+URL="http://127.0.0.1:$PORT"
+get() { curl -s -o "$T/body" -D "$T/headers" -w '%{http_code}' "$@"; }
+check "serve listens on 127.0.0.1, on the port it says" '[[ -n $PORT && "$(get "$URL/")" == 200 ]]'
+check "... with an index of every run, linked to their pages" 'grep -q "href=\"/run/HAPPY\"" "$T/body"'
+check "... where nothing runs but its own script" \
+  'grep -qi "^content-security-policy:.*script-src .self." "$T/headers" && ! grep -q "<script>" "$T/body"'
+check "a run's page is the report" '[[ "$(get "$URL/run/HAPPY")" == 200 ]] && grep -q "scope-row" "$T/body" && grep -q "&lt;script&gt;alert" "$T/body"'
+check "... with a way back to the index" 'grep -q "href=\"/\"" "$T/body"'
+V1="$(curl -s "$URL/run/HAPPY/version")"
+check "... and the version its page polls, the same until the run changes" '[[ -n $V1 && "$(curl -s "$URL/run/HAPPY/version")" == "$V1" ]] && grep -q "data-version=\"$V1\"" "$T/body"'
+echo "more notes" >>"$T/runs/HAPPY/NOTES.md"
+check "... and different once a run file changed" '[[ "$(curl -s "$URL/run/HAPPY/version")" != "$V1" ]]'
+check "an unknown run is a 404" '[[ "$(get "$URL/run/NOPE")" == 404 ]]'
+check "a run key is never a path" '[[ "$(get "$URL/run/..%2F..%2Fetc%2Fpasswd")" == 404 ]] && ! grep -q "root:" "$T/body"'
+check "serve changes nothing: anything but GET is refused" '[[ "$(get -X POST "$URL/")" == 405 ]]'
+check "a request naming another host is refused (DNS rebinding)" '[[ "$(get -H "Host: evil.example:$PORT" "$URL/")" == 403 ]]'
+"$RELAY" serve --port "$PORT" >"$T/serve2.out" 2>&1 || true
+check "a port in use is said plainly" 'grep -q "port $PORT is in use" "$T/serve2.out"'
+kill "$SERVE_PID" 2>/dev/null; wait "$SERVE_PID" 2>/dev/null || true
+
 echo
 [[ $failures -eq 0 ]] && echo "all passed" || { echo "$failures failed"; exit 1; }
