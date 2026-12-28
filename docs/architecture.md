@@ -1,0 +1,134 @@
+# rei-relay architecture
+
+A guide for developers who want to change rei-relay: where each kind of code lives, which way
+the imports go, and how a command moves through the layers. The README covers how to use it.
+
+## The one rule everything serves
+
+**A step passes because of files and exit codes, never because an agent says so.** Agents (REI,
+Claude, your own) do the work. rei-relay decides, from what is on disk, whether that work counts.
+The architecture exists to keep those decisions in one place, pure and tested, and away from the
+code that talks to processes, files and the terminal.
+
+## The layers
+
+```mermaid
+flowchart TB
+    subgraph delivery["delivery: how a person reaches it"]
+        CLI["cli/<br/>the rei-relay command"]
+        SRV["server/ (planned)<br/>rei-relay serve, a local page"]
+    end
+    APP["app/<br/>use cases: new, step, run, approve, status, export, report"]
+    DOM["domain/<br/>pure decisions: next step, gates, stale checks,<br/>workflows, agents, config, file formats"]
+    PORTS["ports/<br/>interfaces: RunStore, Vcs, Agents, Shell,<br/>Notifier, Approver, Files, Clock, Output"]
+    ADP["adapters/<br/>node:fs, git, rei / claude / custom agents,<br/>osascript / notify-send, /dev/tty"]
+    CLI --> APP
+    SRV --> APP
+    APP --> DOM
+    APP --> PORTS
+    ADP -. implements .-> PORTS
+    ADP --> DOM
+    CLI -. "compose.ts wires" .-> ADP
+```
+
+| Folder | What it holds | May import | In Angular terms |
+|---|---|---|---|
+| `src/domain/` | Every decision, as pure functions over data: which step runs next, why a step may not run, whether a check is stale, how settings rank, the formats of the run files | nothing outside `domain/` | models and pure services |
+| `src/ports/` | The interfaces between the use cases and the world | `domain/` types | injection tokens / abstract classes |
+| `src/adapters/` | The real implementations: files, git, child processes, the terminal | `ports/`, `domain/`, `node:*` | providers |
+| `src/app/` | The use cases: one function per command, built from domain decisions and port calls | `domain/`, `ports/` | facade services |
+| `src/cli/` | Argument parsing, exit codes, and `compose.ts`, the one place that picks the real adapters | everything | routes and components, plus the app module's providers |
+
+### The four rules
+
+1. **`domain/` imports nothing** beyond itself: no `node:fs`, no `process`. That is what lets every
+   decision be tested with a literal in a millisecond. (A test may read a file; the code may not.)
+2. **`adapters/` implement `ports/`, and only `cli/compose.ts` creates them.** A use case receives
+   a `Context` with everything it may touch and never builds an adapter itself.
+3. **`cli/` and a future `server/` only call `app/`.** So the terminal and a web page always do
+   exactly the same thing: there is one `runUntilStop`, not one per frontend.
+4. **The run files are the contract.** `meta`, `steps.tsv` and `approved/` are read and written in
+   the formats of `domain/run-files.ts`. Runs written by older versions keep working, and any
+   number of frontends can look at the same run without a database.
+
+## The run folder: the contract
+
+| File | Written by | What it is |
+|---|---|---|
+| `meta` | `new`, `worktree` | Append-only `KEY=value` lines; the last value of a key wins. The run's rules (verify, diff limit), its workflow and steps, its agents, its worktree and base commit, all fixed when they are decided |
+| `steps.tsv` | every step, approvals, export | The history: `time \t step \t result \t seconds \t detail`. Every gate reads it |
+| `approved/task`, `approved/plan` | `approve` only | A person's approval, at a terminal. Its mtime matters: a TASK.md or PLAN.md newer than the approval voids it |
+| `SOURCE.md` | `new` | The ticket or text as given |
+| `TASK.md`, `ANALYSIS.md`, `PLAN.md`, `IMPLEMENT.md`, `FIX.md`, `AUDIT.md` | the agents | Their answers. rei-relay reads only fixed lines from them: `STATUS:`, `VERDICT:`, the criteria checkboxes, the paths under `## Files` |
+| `verify.log`, `verify-summary.txt`, `changed-files.txt`, `change.diff`, `claims.md` | the checks | Evidence, for the auditor and the report |
+| `logs/<step>.prompt`, `logs/<step>.err` | each agent step | Exactly what the agent was sent, and its errors |
+
+The index (`~/.rei-relay/index.tsv`, one `KEY \t folder` line per run) is how a key finds its
+folder, wherever each person keeps their runs.
+
+## The life of a command: `rei-relay run KEY`
+
+1. `bin/rei-relay` (a few lines of bash) rebuilds `dist/` if `src/` changed, then runs
+   `dist/cli/bin.js`.
+2. `cli/main.ts` reads the arguments. `cli/compose.ts` reads your user config, merges it under
+   the environment (`domain/config.ts` decides who wins), and builds the `Context`.
+3. `app/run-step.ts` `runUntilStop` loops:
+   - It asks the run's `RunStore` for a **snapshot**: meta, history, and the few facts about the
+     files that the gates need (which exist, which are empty, which is newer).
+   - `domain/next-step.ts` `nextStep(snapshot)` answers: run a step, wait for you, stop, or done.
+     Same files, same answer: no agent chooses what happens next.
+   - To run a step, `runStep` asks `domain/gates.ts` `refusal(step, snapshot)` whether it may.
+     A refusal is not a failed step: nothing is recorded and the message says what to do.
+   - `app/steps.ts` does the step: writes the prompt (`app/prompts.ts`), calls the agent through
+     the `Agents` port, and judges the result from the files it left.
+   - The result goes to `steps.tsv`, and the loop starts over with a new snapshot.
+4. When the loop stops, the `Notifier` port tells you (if any step ran), and the exit code says
+   why: 0 done, 2 waiting for you, 1 a step failed.
+
+## How a check knows it's stale
+
+A check vouches only for the code it saw. So the gates never ask "did verify pass?" but "did
+verify pass **after the last implement or fix**?" (`domain/history.ts` `passedSince`). For example:
+
+```
+implement pass
+verify    pass   <- vouches for the implement above
+audit     fail   (changes requested)
+fix       pass   <- the code changed: the verify above no longer counts
+verify    ?      <- the audit refuses to run until a verify passes here
+```
+
+The same idea, with file times instead of history, covers approvals: a PLAN.md edited after
+`approve plan` was never approved (`domain/snapshot.ts` `planApproved`).
+
+## Where to change what
+
+| You want to | Change |
+|---|---|
+| Add a workflow | Nothing in code: a `KEY=value` file in `workflows/` (built in) or `~/.config/rei-relay/workflows/` (yours). `domain/workflow.ts` `checkWorkflow` says what one must keep |
+| Use another agent | Usually nothing in code: a custom agent in the user config (`RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT`). A new built-in agent goes in `adapters/agents.ts` |
+| Change when a step may run | `domain/gates.ts`, with a test in `gates.test.ts` |
+| Change what runs next | `domain/next-step.ts`, with a test in `next-step.test.ts` |
+| Change what a step does | `app/steps.ts`. If it needs something new from the world, add it to a port first |
+| Add a setting | `domain/config.ts`: put the key in `USER_KEYS` or `PROJECT_KEYS`. A key that names a program or a command is the user's, never the project's: cloning a repo must not choose what runs on your machine |
+| Notify somewhere new | Usually a command in `RELAY_NOTIFY`; a built-in one goes in `adapters/terminal.ts` |
+| Add a frontend (`serve`) | `src/server/`, calling the same `app/` functions with a `Context` from `compose.ts` |
+
+## Testing
+
+- **Unit tests** (`npm test`, vitest) cover `domain/`. A run is a literal: `__fixtures__/run.ts`
+  writes a history as `"plan pass"` and a file's mtime as its order, because the gates only ever
+  ask which of two files is newer.
+- **The smoke suite** (`npm run test:smoke`, `tests/smoke.sh`) drives the real command end to end
+  with fake agents, a scratch repo and a fake HOME. It knows nothing of the implementation, which
+  is how the bash and TypeScript versions were held to the same behaviour.
+- **Prove a test can fail.** Break the rule it guards and watch it go red before trusting green.
+  Some rules are enforced twice on purpose (`nextStep` won't offer a second fix, and the fix gate
+  refuses one): break one and the smoke suite still passes, so the unit test is the one that
+  guards it.
+
+## Status of the move to TypeScript
+
+`bin/rei-relay` runs the TypeScript engine. The shell version is still there as
+`bin/rei-relay-sh` (with `lib/*.sh`) to compare against, and goes away in the next step.
+`lib/report.mjs` draws the HTML report and is called as a script; it moves into `src/` later.
