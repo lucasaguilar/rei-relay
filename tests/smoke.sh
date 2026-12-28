@@ -141,6 +141,33 @@ expect_ran "scope still sees a change to .rei-relay/config" HAPPY scope
 check "... and fails on it" '[[ "$(tail -1 "$T/runs/HAPPY/steps.tsv" | cut -f3)" == fail ]]'
 rm "$WT_HAPPY/.rei-relay/config"
 
+echo "# each agent sets up its own worktree: rei-relay knows none of them"
+# No .gitignore here: what keeps .rei/ out of a change is only what the run's agents declared.
+git -C "$T" init -q agentrepo
+git -C "$T/agentrepo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+mkdir -p "$T/agentrepo/.rei" && printf 'REI_WORKSPACE_PATH=/the/main/checkout\nMODEL=x\n' >"$T/agentrepo/.rei/.env"
+"$RELAY" new USESREI --repo "$T/agentrepo" --text "add a.txt" --verify "test -f a.txt" >/dev/null
+"$RELAY" step USESREI intake >/dev/null; "$RELAY" step USESREI worktree >/dev/null
+W="$(sed -n 's/^WORKTREE=//p' "$T/runs/USESREI/meta")"
+check "a run that uses REI gives its worktree REI's config, minus the main checkout's path" \
+  'grep -qx "MODEL=x" "$W/.rei/.env" && ! grep -q REI_WORKSPACE_PATH "$W/.rei/.env"'
+check "... and records REI's folder as not part of the change" 'grep -qx "IGNORE=.rei/" "$T/runs/USESREI/meta"'
+echo x >"$W/a.txt" && printf '## Files\n- `a.txt`\n' >"$T/runs/USESREI/PLAN.md"
+"$RELAY" step USESREI scope >/dev/null 2>&1 || true
+check "... so scope leaves REI's files out" 'tail -1 "$T/runs/USESREI/steps.tsv" | grep -q "pass.*1 files, all in the plan"'
+(
+  export RELAY_AGENT_CMD_TASKER_READ="printf '# K: t\n\nSTATUS: ready\n\n## Acceptance criteria\n- [ ] AC1: a.txt exists\n'"
+  export RELAY_AGENT_INTAKE=tasker RELAY_AGENT_ANALYZE=tasker RELAY_AGENT_AUDIT=tasker
+  "$RELAY" new NOREI --repo "$T/agentrepo" --text "add a.txt" --verify "test -f a.txt" >/dev/null
+  "$RELAY" step NOREI intake >/dev/null; "$RELAY" step NOREI worktree >/dev/null
+)
+W="$(sed -n 's/^WORKTREE=//p' "$T/runs/NOREI/meta")"
+check "a run that doesn't use REI gets none of it" '[[ -d $W && ! -e $W/.rei ]] && ! grep -q "^IGNORE=.*\.rei/" "$T/runs/NOREI/meta"'
+mkdir -p "$W/.rei" && echo "{}" >"$W/.rei/state.json" && echo x >"$W/a.txt"
+printf '## Files\n- `a.txt`\n' >"$T/runs/NOREI/PLAN.md"
+"$RELAY" step NOREI scope >/dev/null 2>&1 || true
+check "... so a .rei/ file there is part of the change, like any other" 'tail -1 "$T/runs/NOREI/steps.tsv" | grep -q "outside the plan: .rei/state.json"'
+
 echo "# a run is busy while one of its steps runs: nothing else may move it"
 start_run BUSY
 sleep 30 & HOLDER=$!

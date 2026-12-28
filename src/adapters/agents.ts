@@ -1,7 +1,8 @@
 // How each agent is called. rei and claude are built in, each in two modes; any other name is a
 // custom agent, a command from the user config that gets the prompt on stdin.
 
-import { closeSync, existsSync, openSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { spawnSync, type StdioOptions } from "node:child_process";
 import { customCommandKey } from "../domain/agents.js";
 import type { AgentCall, Agents } from "../ports/index.js";
@@ -52,6 +53,22 @@ export class CliAgents implements Agents {
       promptOnStdin: true,
       env: { RELAY_MODE: mode, RELAY_STEP: step, RELAY_WORKSPACE: workspace, RELAY_PROMPT_FILE: promptFile },
     };
+  }
+
+  prepareWorktree(agent: string, repo: string, worktree: string): string[] {
+    if (agent !== "rei") return [];
+    // .rei/ is git-ignored, so a new worktree has no REI config and every rei call in it fails with
+    // "no configuration found". Copy the main checkout's, without REI_WORKSPACE_PATH: that line
+    // points at the main checkout, and REI must work on the worktree. REI also keeps its state in
+    // .rei/ while it works: the folder is REI's, never part of the change.
+    const from = join(repo, ".rei", ".env");
+    const to = join(worktree, ".rei", ".env");
+    if (existsSync(from) && !existsSync(to)) {
+      const env = readFileSync(from, "utf8").split("\n").filter((l) => !l.startsWith("REI_WORKSPACE_PATH="));
+      mkdirSync(join(worktree, ".rei"), { recursive: true });
+      writeFileSync(to, env.join("\n"));
+    }
+    return [".rei/"];
   }
 
   run(call: AgentCall): number {

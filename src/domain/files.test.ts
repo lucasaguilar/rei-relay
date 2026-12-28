@@ -69,8 +69,10 @@ describe("lines read from agents' files", () => {
   });
 
   it("leaves rei-relay's own files out of the change, but not the team's config", () => {
-    expect([".rei/.env", ".rei-relay/runs/K/TASK.md", "node_modules", ".rei-relay/config", "src/a.ts"].filter((f) => !notTheChange(f)))
-      .toEqual([".rei-relay/config", "src/a.ts"]);
+    const files = [".rei/.env", ".rei-relay/runs/K/TASK.md", "node_modules", ".rei-relay/config", "src/a.ts"];
+    expect(files.filter((f) => !notTheChange(f))).toEqual([".rei/.env", ".rei-relay/config", "src/a.ts"]);
+    // An agent's own folder is out only when the run's agents declared it.
+    expect(files.filter((f) => !notTheChange(f, [".rei/"]))).toEqual([".rei-relay/config", "src/a.ts"]);
     expect(outsidePlan(["src/a.ts", "src/z.ts"], ["src/a.ts"])).toEqual(["src/z.ts"]);
   });
 

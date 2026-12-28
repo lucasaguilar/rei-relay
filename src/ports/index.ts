@@ -40,8 +40,9 @@ export interface Vcs {
   addWorktree(repo: string, args: readonly string[], log: string): boolean;
   head(dir: string): string;
   mergeBase(repo: string, a: string, b: string): string;
-  changedFiles(worktree: string, base: string): string[];
-  fullDiff(worktree: string, base: string): string;
+  /** Tracked and untracked files changed since <base>, but none under the <ignored> folders. */
+  changedFiles(worktree: string, base: string, ignored: readonly string[]): string[];
+  fullDiff(worktree: string, base: string, ignored: readonly string[]): string;
 }
 
 export interface AgentCall {
@@ -58,6 +59,11 @@ export interface AgentCall {
 export interface Agents {
   /** Runs the agent and returns its exit code. */
   run(call: AgentCall): number;
+  /**
+   * Sets a new worktree up for <agent> (REI needs its config there), and returns the worktree's
+   * folders that are the agent's own, not the change: scope and the diff leave them out.
+   */
+  prepareWorktree(agent: string, repo: string, worktree: string): string[];
 }
 
 export interface Shell {

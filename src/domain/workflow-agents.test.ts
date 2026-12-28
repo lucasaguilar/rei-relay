@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentProblem, agentOf, resolveAgents, selfAuditProblem } from "./agents.js";
+import { agentProblem, agentOf, ignoredOf, resolveAgents, selfAuditProblem } from "./agents.js";
 import { checkWorkflow, inWorkflow, parseKeyValues, stepsOf, workflowSteps } from "./workflow.js";
 
 const check = (text: string) => checkWorkflow(parseKeyValues(text), "wf");
@@ -73,5 +73,20 @@ describe("selfAuditProblem", () => {
   it("reads old runs with the old split", () => {
     expect(agentOf(new Map(), "implement")).toBe("claude");
     expect(selfAuditProblem(new Map(), false)).toBeUndefined();
+  });
+});
+
+describe("ignoredOf", () => {
+  const meta = (m: Record<string, string>) => new Map(Object.entries(m));
+
+  it("is what the worktree step recorded", () => {
+    expect(ignoredOf(meta({ IGNORE: ".rei/ .pi/", AGENT_IMPLEMENT: "claude" }))).toEqual([".rei/", ".pi/"]);
+    expect(ignoredOf(meta({ IGNORE: "", AGENT_INTAKE: "rei" }))).toEqual([]);
+  });
+
+  it("is REI's folder for a run from before it was recorded, when REI was in it", () => {
+    expect(ignoredOf(meta({ AGENT_INTAKE: "rei" }))).toEqual([".rei/"]);
+    const noRei = Object.fromEntries(["INTAKE", "ANALYZE", "PLAN", "IMPLEMENT", "FIX", "AUDIT"].map((s) => [`AGENT_${s}`, "claude"]));
+    expect(ignoredOf(meta(noRei))).toEqual([]);
   });
 });

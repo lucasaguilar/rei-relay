@@ -69,18 +69,20 @@ export const gitCli: Vcs = {
   head: (dir) => git(dir, "rev-parse", "HEAD").stdout.trim(),
   mergeBase: (repo, a, b) => git(repo, "merge-base", a, b).stdout.trim(),
 
-  changedFiles(worktree, base) {
+  changedFiles(worktree, base, ignored) {
     const tracked = lines(git(worktree, "diff", "--name-only", base).stdout);
     const untracked = lines(git(worktree, "ls-files", "--others", "--exclude-standard").stdout);
-    return [...new Set([...tracked, ...untracked])].filter((f) => !notTheChange(f)).sort();
+    return [...new Set([...tracked, ...untracked])].filter((f) => !notTheChange(f, ignored)).sort();
   },
 
-  fullDiff(worktree, base) {
-    let diff = git(worktree, "diff", base).stdout;
+  fullDiff(worktree, base, ignored) {
+    // The agents' folders are left out of the tracked diff too, should a repo version one.
+    const exclude = ignored.map((p) => `:(exclude)${p}`);
+    let diff = git(worktree, "diff", base, "--", ".", ...exclude).stdout;
     // New files are not in 'git diff' until added; diffing them against /dev/null avoids touching
     // the index, which belongs to the person.
     for (const f of lines(git(worktree, "ls-files", "--others", "--exclude-standard").stdout)) {
-      if (notTheChange(f)) continue;
+      if (notTheChange(f, ignored)) continue;
       diff += spawnSync("git", ["diff", "--no-index", "--", "/dev/null", f], { cwd: worktree, encoding: "utf8" }).stdout;
     }
     return diff;

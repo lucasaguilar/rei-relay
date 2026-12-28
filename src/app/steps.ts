@@ -2,7 +2,7 @@
 // passes or fails on files and exit codes, never on what an agent says about itself.
 
 import { join } from "node:path";
-import { agentOf, modeOf } from "../domain/agents.js";
+import { agentOf, agentsOfRun, ignoredOf, modeOf } from "../domain/agents.js";
 import {
   analysisStatus, auditVerdict, defaultVerify, outsidePlan, planFiles, taskProblem, taskReady,
 } from "../domain/agent-output.js";
@@ -83,23 +83,14 @@ function worktree(ctx: Context, run: RunStore): StepResult {
     wt = plain();
     if (!ctx.vcs.addWorktree(repo, ["-b", `feat/${key}`, wt, base], log)) throw new Refusal("could not create the worktree, see logs/worktree.out");
   }
-  giveReiConfig(ctx, repo, wt);
+  // Each agent sets the worktree up for itself, and says which of its folders aren't the change.
+  const ignored = [...new Set(agentsOfRun(meta).flatMap((agent) => ctx.agents.prepareWorktree(agent, repo, wt)))];
   linkNodeModules(ctx, repo, wt);
+  run.appendMeta("IGNORE", ignored.join(" "));
   run.appendMeta("WORKTREE", wt);
   // The audit diffs against this commit, so later moves of the base branch don't leak into it.
   run.appendMeta("BASE_SHA", branch ? ctx.vcs.mergeBase(repo, base, branch) : ctx.vcs.head(wt));
   return pass(wt);
-}
-
-/**
- * .rei/ is git-ignored, so a new worktree has no REI config and every rei call in it fails with
- * "no configuration found". Copy the main checkout's, without REI_WORKSPACE_PATH: that line points
- * at the main checkout, and REI must work on the worktree.
- */
-function giveReiConfig(ctx: Context, repo: string, wt: string): void {
-  const env = ctx.files.read(join(repo, ".rei", ".env"));
-  if (env === undefined || ctx.files.exists(join(wt, ".rei", ".env"))) return;
-  ctx.files.write(join(wt, ".rei", ".env"), env.split("\n").filter((l) => !l.startsWith("REI_WORKSPACE_PATH=")).join("\n"));
 }
 
 /**
@@ -160,7 +151,7 @@ function verify(ctx: Context, run: RunStore): StepResult {
 
 function scope(ctx: Context, run: RunStore): StepResult {
   const wt = worktreeOf(ctx, run);
-  const changed = ctx.vcs.changedFiles(wt, run.meta().get("BASE_SHA") ?? "");
+  const changed = ctx.vcs.changedFiles(wt, run.meta().get("BASE_SHA") ?? "", ignoredOf(run.meta()));
   run.write("changed-files.txt", changed.map((f) => `${f}\n`).join(""));
   if (changed.length === 0) return fail("nothing changed");
   const extra = outsidePlan(changed, planFiles(text(run, "PLAN.md")));
@@ -170,7 +161,7 @@ function scope(ctx: Context, run: RunStore): StepResult {
 function audit(ctx: Context, run: RunStore): StepResult {
   const wt = worktreeOf(ctx, run);
   const meta = run.meta();
-  const diff = ctx.vcs.fullDiff(wt, meta.get("BASE_SHA") ?? "");
+  const diff = ctx.vcs.fullDiff(wt, meta.get("BASE_SHA") ?? "", ignoredOf(meta));
   run.write("change.diff", diff);
   const tooBig = diffTooBig(Buffer.byteLength(diff), Number(meta.get("DIFF_MAX_CHARS") || DEFAULT_DIFF_MAX_CHARS));
   if (tooBig) throw new Refusal(tooBig);

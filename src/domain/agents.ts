@@ -3,7 +3,7 @@
 // claude are built in; any other name is a custom agent, a command per mode from the user config.
 
 import type { Meta } from "./run-files.js";
-import { inWorkflow } from "./workflow.js";
+import { inWorkflow, stepsOf } from "./workflow.js";
 
 export const AGENT_STEPS = ["intake", "analyze", "plan", "implement", "fix", "audit"] as const;
 export type AgentStep = (typeof AGENT_STEPS)[number];
@@ -60,6 +60,20 @@ export function resolveAgents(
 
 /** The agent recorded in the run; runs from before agents were recorded use the old split. */
 export const agentOf = (meta: Meta, step: string): string => meta.get(`AGENT_${upper(step)}`) || defaultAgent(step);
+
+/** Every agent the run's workflow calls, once each. */
+export const agentsOfRun = (meta: Meta): string[] =>
+  [...new Set(stepsOf(meta).filter((s) => (AGENT_STEPS as readonly string[]).includes(s)).map((s) => agentOf(meta, s)))];
+
+/**
+ * The worktree folders that belong to the run's agents, not to the change: what the worktree step
+ * recorded as IGNORE. A run from before it has none recorded, and only REI kept files there then.
+ */
+export function ignoredOf(meta: Meta): string[] {
+  const recorded = meta.get("IGNORE");
+  if (recorded !== undefined) return recorded.split(" ").filter(Boolean);
+  return agentsOfRun(meta).includes("rei") ? [".rei/"] : [];
+}
 
 /** An agent never audits its own work: the point of the audit is a second opinion. */
 export function selfAuditProblem(meta: Meta, allowedByEnv: boolean): string | undefined {

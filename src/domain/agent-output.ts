@@ -48,12 +48,13 @@ export function planFiles(planText: string): string[] {
 }
 
 /**
- * Files rei-relay itself puts in a worktree: the REI config it copied (.rei/), the node_modules
- * link and an exported record (.rei-relay/runs/). .rei-relay/config is not one of them: a task
- * that edits the team's rules must show up in scope.
+ * Files that are in the worktree but not the change: the node_modules link and an exported record
+ * (.rei-relay/runs/), which rei-relay puts there, and <ignored>, the folders the run's agents said
+ * are theirs (REI's .rei/). .rei-relay/config is not one of them: a task that edits the team's
+ * rules must show up in scope.
  */
-export const notTheChange = (file: string): boolean =>
-  file.startsWith(".rei/") || file.startsWith(".rei-relay/runs/") || file === "node_modules";
+export const notTheChange = (file: string, ignored: readonly string[] = []): boolean =>
+  file.startsWith(".rei-relay/runs/") || file === "node_modules" || ignored.some((p) => file.startsWith(p));
 
 /** The changed files the plan did not list. */
 export function outsidePlan(changed: readonly string[], planned: readonly string[]): string[] {
