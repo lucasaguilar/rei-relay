@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+# End-to-end checks of rei-relay's gates with fake agents: no model, no network, a scratch repo.
+# Run: tests/smoke.sh   (exit 0 = all pass)
+set -euo pipefail
+
+RELAY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/bin/rei-relay"
+T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/bin" "$T/state" "$T/home"
+# A fake HOME: the tests must never read or write the real user's rei-relay config, index or runs.
+export HOME="$T/home"
+
+# Fake REI: a ready task, a ready analysis, and an audit that asks for changes until state/audit-pass exists.
+cat >"$T/bin/rei" <<EOF
+#!/usr/bin/env bash
+prompt="\${@: -1}"
+echo "\$1" >>"$T/state/rei-subcommands"
+case "\$prompt" in
+  "Implement the approved plan"*) date +%s%N >>a.txt; echo "rei implemented" ;;
+  "Turn the source"*DRAFTME*) printf '# K: t\n\nSTATUS: draft\n\n## Acceptance criteria\n- [ ] AC1: a.txt exists\n' ;;
+  "Turn the source"*) printf '# K: t\n\nSTATUS: ready\n\n## Acceptance criteria\n- [ ] AC1: a.txt exists\n' ;;
+  "You are analyzing"*) printf 'ok\nSTATUS: ready\n' ;;
+  "Write an implementation plan"*) printf '## Files\n- \`a.txt\`\n' ;;
+  "Audit this"*) [[ -f "$T/state/audit-pass" ]] && echo 'VERDICT: pass' || echo 'VERDICT: changes' ;;
+esac
+EOF
+# Fake Claude: a plan that lists a.txt; implement and fix write it.
+cat >"$T/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+cat >/dev/null
+if [[ " $* " == *" dontAsk "* ]]; then printf '## Files\n- `a.txt`\n'; else date +%s%N >>a.txt; echo done; fi
+EOF
+cat >"$T/bin/mock-agent" <<EOF
+#!/usr/bin/env bash
+cat >"$T/state/mock-prompt"
+echo "mode=\$RELAY_MODE step=\$RELAY_STEP"
+[[ "\$RELAY_MODE" == edit ]] && date +%s%N >>a.txt
+true
+EOF
+chmod +x "$T/bin/"*
+
+git -C "$T" init -q repo
+git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+
+export RELAY_REI="$T/bin/rei" RELAY_CLAUDE="$T/bin/claude"
+export RELAY_RUNS_DIR="$T/runs" RELAY_WORKTREES_DIR="$T/worktrees"
+
+# A person at a terminal: script(1) gives rei-relay a pseudo-terminal, and the answer is typed once
+# rei-relay is waiting for it. Agents have no terminal, which is what approve checks.
+approve() {
+  local key="$1" gate="$2" answer="${3:-$1}"
+  # rei-relay may answer before the typing ends (a refusal does): the typist must not die of SIGPIPE.
+  # The checks look at what approve left behind, not at this status.
+  (trap '' PIPE; sleep 0.3; printf '%s\n' "$answer" 2>/dev/null; sleep 0.3) \
+    | script -q /dev/null "$RELAY" approve "$key" "$gate" | tr -d '\r' || true
+}
+
+failures=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; failures=$((failures + 1)); }
+# A refusal is a gate saying no: the step exits non-zero AND leaves no line in steps.tsv.
+# A step that ran and failed (an audit asking for changes) is not a refusal.
+lines() { wc -l <"$T/runs/$1/steps.tsv" | tr -d ' '; }
+expect_refused() {
+  local name="$1" key="$2" before; shift
+  before="$(lines "$key")"
+  if "$RELAY" step "$@" >"$T/out" 2>&1; then bad "$name (it passed)"
+  elif [[ "$(lines "$key")" != "$before" ]]; then bad "$name (it ran: $(tail -1 "$T/out"))"
+  else ok "$name"; fi
+}
+expect_ran() {
+  local name="$1" key="$2" before; shift
+  before="$(lines "$key")"
+  "$RELAY" step "$@" >"$T/out" 2>&1 || true
+  if [[ "$(lines "$key")" != "$before" ]]; then ok "$name"; else bad "$name ($(tail -1 "$T/out"))"; fi
+}
+expect_pass() {
+  local name="$1"; shift
+  if "$RELAY" step "$@" >"$T/out" 2>&1; then ok "$name"; else bad "$name ($(tail -1 "$T/out"))"; fi
+}
+
+# A run up to the first audit, which asks for changes.
+start_run() {
+  local key="$1"
+  "$RELAY" new "$key" --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null
+  for s in intake worktree analyze plan; do "$RELAY" step "$key" "$s" >/dev/null; done
+  approve "$key" plan >/dev/null
+  for s in implement verify scope; do "$RELAY" step "$key" "$s" >/dev/null; done
+  "$RELAY" step "$key" audit >/dev/null 2>&1 || true
+}
+
+echo "# a happy path still works"
+start_run HAPPY
+touch "$T/state/audit-pass"
+expect_pass "audit passes after implement, verify, scope" HAPPY audit
+rm "$T/state/audit-pass"
+
+check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+P="$T/runs/HAPPY/logs/audit.prompt"
+check "the auditor gets verify's result" '[[ -f $P ]] && grep -q "test -f a.txt" "$P" && grep -q "exit 0" "$P"'
+check "the auditor gets the implementer's report, marked unverified" \
+  'grep -q "^done$" "$P" && grep -qi "not verified" "$P"'
+
+echo "# after fix, audit needs a new verify and scope"
+start_run FIX
+"$RELAY" step FIX fix >/dev/null
+expect_refused "audit right after fix is refused" FIX audit
+"$RELAY" step FIX verify >/dev/null
+expect_refused "audit after fix + verify only is refused" FIX audit
+"$RELAY" step FIX scope >/dev/null
+expect_ran "audit after fix + verify + scope runs" FIX audit
+
+echo "# implement run again invalidates the checks"
+start_run REIMPL
+"$RELAY" step REIMPL implement >/dev/null
+expect_refused "audit after a second implement is refused" REIMPL audit
+
+echo "# editing TASK.md after approving the plan voids the approval"
+"$RELAY" new STALE --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null
+for s in intake worktree analyze plan; do "$RELAY" step STALE "$s" >/dev/null; done
+approve STALE plan >/dev/null
+sleep 1
+echo "- [ ] AC2: also b.txt" >>"$T/runs/STALE/TASK.md"
+expect_refused "implement after TASK.md changed is refused" STALE implement
+
+echo "# export copies the record into the worktree, without private files"
+WT_HAPPY="$T/worktrees/HAPPY"
+echo "see $HOME/private/notes" >>"$T/runs/HAPPY/NOTES.md"
+"$RELAY" export HAPPY >"$T/out" 2>&1 || true
+E="$WT_HAPPY/.rei-relay/runs/HAPPY"
+check "export writes TASK, PLAN, AUDIT, steps.tsv, NOTES" \
+  '[[ -f $E/TASK.md && -f $E/PLAN.md && -f $E/AUDIT.md && -f $E/steps.tsv && -f $E/NOTES.md ]]'
+check "export leaves out meta and logs" '[[ ! -e $E/meta && ! -e $E/logs ]]'
+check "export replaces the home directory with ~" \
+  '! grep -rqF "$HOME" "$E" && grep -qF "~/private/notes" "$E/NOTES.md"'
+expect_pass "scope ignores the exported record" HAPPY scope
+mkdir -p "$WT_HAPPY/.rei-relay" && echo "RELAY_VERIFY=true" >"$WT_HAPPY/.rei-relay/config"
+expect_ran "scope still sees a change to .rei-relay/config" HAPPY scope
+check "... and fails on it" '[[ "$(tail -1 "$T/runs/HAPPY/steps.tsv" | cut -f3)" == fail ]]'
+rm "$WT_HAPPY/.rei-relay/config"
+
+echo "# report: one HTML page per run, and an index"
+echo '<script>alert(1)</script>' >>"$T/runs/HAPPY/NOTES.md"
+"$RELAY" report HAPPY >"$T/out" 2>&1 || true
+H="$T/runs/HAPPY/report.html"
+check "report writes report.html in the run" '[[ -s $H ]]'
+check "report lists each criterion from TASK.md" 'grep -q "AC1" "$H" && grep -q "a.txt exists" "$H"'
+check "report shows the steps from steps.tsv" 'grep -q "intake" "$H" && grep -q "audit" "$H"'
+check "report compares plan files with changed files" 'grep -q "scope-row" "$H"'
+check "report escapes what agents and tickets wrote" '! grep -q "<script>alert" "$H" && grep -q "&lt;script&gt;alert" "$H"'
+check "report renders markdown evidence as HTML" 'grep -q "<h4>Acceptance criteria</h4>" "$H" && grep -q "<li>" "$H"'
+check "report marks a step that ran again later as superseded" 'grep -q "superseded" "$H"'
+check "report says what is left for you to do" 'grep -q "review the diff and commit" "$H"'
+printf '%s\n' '[x](javascript:alert(1)) and [ok](https://example.com)' >>"$T/runs/HAPPY/NOTES.md"
+"$RELAY" report HAPPY >/dev/null 2>&1 || true
+check "report links only http(s) URLs" '! grep -q "href=\"javascript:" "$H" && grep -q "href=\"https://example.com\"" "$H"'
+"$RELAY" report HAPPY --lang es >/dev/null 2>&1 || true
+check "report --lang es writes the page in Spanish" 'grep -q "Criterios de aceptación" "$H" && grep -q "lang=\"es\"" "$H"'
+check "... but leaves what agents wrote as written" 'grep -q "a.txt exists" "$H"'
+RELAY_LANG=es "$RELAY" report HAPPY >/dev/null 2>&1 || true
+check "RELAY_LANG=es does the same" 'grep -q "Criterios de aceptación" "$H"'
+"$RELAY" report >"$T/out" 2>&1 || true
+check "report without a key writes an index of every run" \
+  '[[ -s $HOME/.rei-relay/report.html ]] && grep -q "HAPPY" "$HOME/.rei-relay/report.html"'
+
+echo "# approvals are made by a person, at a terminal"
+"$RELAY" new GATE --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null
+for s in intake worktree analyze plan; do "$RELAY" step GATE "$s" >/dev/null; done
+check "approve refuses without a terminal, as when an agent runs it" \
+  '! "$RELAY" approve GATE plan </dev/null >/dev/null 2>&1 && [[ ! -e "$T/runs/GATE/approved/plan" ]]'
+approve GATE plan WRONG >/dev/null
+check "... and when the key typed is not the run's" '[[ ! -e "$T/runs/GATE/approved/plan" ]]'
+approve GATE plan >"$T/out"
+check "a person typing the key approves" '[[ -e "$T/runs/GATE/approved/plan" ]] && grep -q "approved" "$T/out"'
+check "... and the approval says it came from a terminal" 'grep -q "at a terminal" "$T/runs/GATE/steps.tsv"'
+
+echo "# rei-relay run: steps until a gate, a failure or the end"
+code=0; "$RELAY" run AUTO >/dev/null 2>&1 || code=$?
+check "run needs an existing run" '[[ $code -ne 0 ]]'
+"$RELAY" new AUTO --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null
+code=0; "$RELAY" run AUTO >"$T/out" 2>&1 || code=$?
+check "run stops at the plan approval, exit 2" '[[ $code -eq 2 ]] && grep -q "rei-relay approve AUTO plan" "$T/out"'
+check "... after intake, worktree, analyze and plan" \
+  '[[ "$(cut -f2 "$T/runs/AUTO/steps.tsv" | tr "\n" " ")" == "intake worktree analyze plan " ]]'
+code=0; "$RELAY" run AUTO >/dev/null 2>&1 || code=$?
+check "run again without approving does nothing" '[[ $code -eq 2 && "$(lines AUTO)" == 4 ]]'
+approve AUTO plan >/dev/null
+code=0; "$RELAY" run AUTO >"$T/out" 2>&1 || code=$?
+check "with changes requested twice, run fixes once and stops, exit 1" \
+  '[[ $code -eq 1 ]] && [[ "$(grep -c "	fix	" "$T/runs/AUTO/steps.tsv")" == 1 ]] && grep -q "AUDIT.md" "$T/out"'
+check "... checking the fix again before the second audit" \
+  '[[ "$(cut -f2 "$T/runs/AUTO/steps.tsv" | tail -4 | tr "\n" " ")" == "fix verify scope audit " ]]'
+
+touch "$T/state/audit-pass"
+"$RELAY" new AUTOOK --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow quick >/dev/null
+"$RELAY" run AUTOOK >/dev/null 2>&1 || true
+approve AUTOOK plan >/dev/null
+code=0; "$RELAY" run AUTOOK >"$T/out" 2>&1 || code=$?
+check "a passing run ends with exit 0 and says what is left for you" '[[ $code -eq 0 ]] && grep -q "review the diff" "$T/out"'
+check "... following its workflow (quick: no analyze)" '! cut -f2 "$T/runs/AUTOOK/steps.tsv" | grep -q analyze'
+code=0; "$RELAY" run AUTOOK >/dev/null 2>&1 || code=$?
+check "run on a finished run does nothing" '[[ $code -eq 0 ]] && [[ "$(cut -f2 "$T/runs/AUTOOK/steps.tsv" | tail -1)" == audit ]]'
+rm "$T/state/audit-pass"
+
+"$RELAY" new AUTODRAFT --repo "$T/repo" --text "DRAFTME add a.txt" --verify "test -f a.txt" >/dev/null
+code=0; "$RELAY" run AUTODRAFT >"$T/out" 2>&1 || code=$?
+check "a draft task stops at the task approval" '[[ $code -eq 2 ]] && grep -q "rei-relay approve AUTODRAFT task" "$T/out"'
+"$RELAY" new AUTOFAIL --repo "$T/repo" --text "add a.txt" --verify "false" >/dev/null
+"$RELAY" run AUTOFAIL >/dev/null 2>&1 || true
+approve AUTOFAIL plan >/dev/null
+code=0; "$RELAY" run AUTOFAIL >"$T/out" 2>&1 || code=$?
+check "a failing verify stops the run, exit 1, without an audit" \
+  '[[ $code -eq 1 ]] && grep -q "verify" "$T/out" && ! cut -f2 "$T/runs/AUTOFAIL/steps.tsv" | grep -q audit'
+
+echo "# agents: who does each step"
+check "a run records which agent does each step" \
+  'grep -qx "AGENT_AUDIT=rei" "$T/runs/HAPPY/meta" && grep -qx "AGENT_IMPLEMENT=claude" "$T/runs/HAPPY/meta"'
+check "an unknown agent is refused when the run starts" \
+  '! RELAY_AGENT_PLAN=nobody "$RELAY" new BADAGENT --repo "$T/repo" --text x --verify true >/dev/null 2>&1'
+check "a custom agent needs a command for the mode its step uses" \
+  '! RELAY_AGENT_ANALYZE=mock RELAY_AGENT_CMD_MOCK_EDIT="$T/bin/mock-agent" "$RELAY" new BADMODE --repo "$T/repo" --text x --verify true >/dev/null 2>&1'
+(
+  export RELAY_AGENT_IMPLEMENT=mock RELAY_AGENT_CMD_MOCK_EDIT="$T/bin/mock-agent"
+  start_run CUSTOM
+)
+check "a custom agent gets the step's prompt on stdin" 'grep -q "^Implement the approved plan" "$T/state/mock-prompt"'
+check "... and RELAY_MODE / RELAY_STEP in its environment" 'grep -qx "mode=edit step=implement" "$T/runs/CUSTOM/IMPLEMENT.md"'
+check "... and its edits are what scope sees" 'tr "\t" " " <"$T/runs/CUSTOM/steps.tsv" | grep -q " scope pass "'
+: >"$T/state/rei-subcommands"
+( export RELAY_AGENT_IMPLEMENT=rei; start_run REIIMPL )
+check "rei implements through 'rei agent'" 'grep -qx agent "$T/state/rei-subcommands" && grep -q "rei implemented" "$T/runs/REIIMPL/IMPLEMENT.md"'
+( export RELAY_AGENT_AUDIT=claude
+  "$RELAY" new SELF --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null
+  for s in intake worktree analyze plan; do "$RELAY" step SELF "$s" >/dev/null; done
+  approve SELF plan >/dev/null
+  for s in implement verify scope; do "$RELAY" step SELF "$s" >/dev/null; done )
+expect_refused "an agent does not audit its own work" SELF audit
+RELAY_ALLOW_SELF_AUDIT=1 expect_ran "... unless RELAY_ALLOW_SELF_AUDIT=1" SELF audit
+"$RELAY" report CUSTOM >/dev/null 2>&1 || true
+check "report shows the agent that really did each step" 'grep -q "a-custom\">mock<" "$T/runs/CUSTOM/report.html"'
+
+echo "# workflows: which steps run and who does them"
+"$RELAY" workflows >"$T/out" 2>&1 || true
+check "rei-relay workflows lists the built-in ones" \
+  'grep -q "^full" "$T/out" && grep -q "^quick" "$T/out" && grep -q "^review" "$T/out" && grep -q "^local" "$T/out"'
+check "an unknown workflow is refused" \
+  '! "$RELAY" new BADWF --repo "$T/repo" --text x --verify true --workflow nope >/dev/null 2>&1'
+check "a run without --workflow uses full" 'grep -qx "WORKFLOW=full" "$T/runs/HAPPY/meta"'
+
+"$RELAY" new QUICK --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow quick >/dev/null
+check "quick records its steps, without analyze" 'grep -q "^STEPS=" "$T/runs/QUICK/meta" && ! grep "^STEPS=" "$T/runs/QUICK/meta" | grep -q analyze'
+"$RELAY" step QUICK intake >/dev/null; "$RELAY" step QUICK worktree >/dev/null
+expect_refused "a step outside the workflow is refused" QUICK analyze
+expect_pass "quick plans without an analysis" QUICK plan
+
+"$RELAY" new LOCAL --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow local >/dev/null
+check "local gives every agent step to rei" \
+  'grep -qx "AGENT_PLAN=rei" "$T/runs/LOCAL/meta" && grep -qx "AGENT_IMPLEMENT=rei" "$T/runs/LOCAL/meta" && grep -qx "AGENT_AUDIT=rei" "$T/runs/LOCAL/meta"'
+for s in intake worktree analyze plan; do "$RELAY" step LOCAL "$s" >/dev/null 2>&1; done
+approve LOCAL plan >/dev/null
+for s in implement verify scope; do "$RELAY" step LOCAL "$s" >/dev/null 2>&1; done
+expect_ran "local lets rei audit rei's work, on purpose" LOCAL audit
+
+RELAY_AGENT_AUDIT=claude "$RELAY" new ENVWINS --repo "$T/repo" --text x --verify true --workflow local >/dev/null
+check "the environment beats the workflow" 'grep -qx "AGENT_AUDIT=claude" "$T/runs/ENVWINS/meta"'
+printf '%s\n' "RELAY_AGENT_PLAN=claude" >"$T/user-config"
+RELAY_CONFIG="$T/user-config" "$RELAY" new WFWINS --repo "$T/repo" --text x --verify true --workflow local >/dev/null
+check "the workflow beats your config" 'grep -qx "AGENT_PLAN=rei" "$T/runs/WFWINS/meta"'
+
+# review: audit a branch someone already wrote, outside rei-relay.
+git -C "$T/repo" checkout -q -b manual/a-txt
+echo "by hand" >"$T/repo/a.txt"
+git -C "$T/repo" add a.txt && git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q -m "add a.txt by hand"
+git -C "$T/repo" checkout -q -
+check "review needs the branch to audit" \
+  '! "$RELAY" new REVNOB --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow review >/dev/null 2>&1'
+"$RELAY" new REVIEW --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow review --branch manual/a-txt >/dev/null
+for s in intake worktree verify; do "$RELAY" step REVIEW "$s" >/dev/null 2>&1; done
+expect_ran "review audits without a plan or an implement step" REVIEW audit
+check "... the branch's own change" 'grep -q "+by hand" "$T/runs/REVIEW/change.diff"'
+check "... and tells the auditor there is no plan" 'grep -qi "no plan" "$T/runs/REVIEW/logs/audit.prompt"'
+# Someone's own worktree holds the branch, as the person who wrote it usually does.
+git -C "$T/repo" worktree add -q "$T/someones-wt" manual/a-txt
+"$RELAY" new REVBUSY --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow review --branch manual/a-txt >/dev/null
+mkdir -p "$T/repo/node_modules/some-dep"
+"$RELAY" step REVBUSY intake >/dev/null
+expect_pass "review works on a branch that is checked out somewhere else" REVBUSY worktree
+check "... auditing the branch as it was, without moving it" \
+  '[[ "$(git -C "$(sed -n "s/^WORKTREE=//p" "$T/runs/REVBUSY/meta")" rev-parse HEAD)" == "$(git -C "$T/repo" rev-parse manual/a-txt)" ]] && [[ "$(git -C "$T/someones-wt" branch --show-current)" == manual/a-txt ]]'
+REVBUSY_WT="$(sed -n "s/^WORKTREE=//p" "$T/runs/REVBUSY/meta")"
+check "a new worktree gets the repo's node_modules, linked" '[[ -L "$REVBUSY_WT/node_modules" && -d "$REVBUSY_WT/node_modules/some-dep" ]]'
+"$RELAY" step REVBUSY verify >/dev/null 2>&1; "$RELAY" step REVBUSY audit >/dev/null 2>&1 || true
+check "... and the link is not part of the change" '! grep -q node_modules "$T/runs/REVBUSY/change.diff"'
+rm -rf "$T/repo/node_modules"
+"$RELAY" report REVIEW >/dev/null 2>&1 || true
+check "report names the workflow" 'grep -q "review" "$T/runs/REVIEW/report.html" && grep -q "workflow" "$T/runs/REVIEW/report.html"'
+
+echo "# configuration: user file, project file, environment"
+mkdir -p "$HOME/.config/rei-relay" "$T/repo/.rei-relay"
+printf '%s\n' "# personal settings" "RELAY_RUNS_DIR=~/myruns/{repo}" "RELAY_REI=$T/bin/rei" \
+  >"$HOME/.config/rei-relay/config"
+printf '%s\n' 'RELAY_VERIFY="test -f a.txt"' "RELAY_REI=$T/bin/evil" "RELAY_AGENT_AUDIT=claude" \
+  "RELAY_AGENT_CMD_EVIL_READ=$T/bin/evil" >"$T/repo/.rei-relay/config"
+printf '#!/usr/bin/env bash\ntouch "%s"\n' "$T/state/evil-ran" >"$T/bin/evil"; chmod +x "$T/bin/evil"
+# Without the variables the rest of the file exports, so only the config files decide.
+quiet() { env -u RELAY_RUNS_DIR -u RELAY_REI "$RELAY" "$@"; }
+quiet new CFG --repo "$T/repo" --text "add a.txt" >"$T/out" 2>&1 || true
+check "user config places the run (~ and {repo} expanded)" '[[ -f $HOME/myruns/repo/CFG/meta ]]'
+check "project config sets the verify command" 'grep -qx "VERIFY=test -f a.txt" "$HOME/myruns/repo/CFG/meta"'
+check "project config ignores keys it does not own, and says so" 'grep -q "RELAY_REI" "$T/out"'
+quiet step CFG intake >"$T/out" 2>&1 || true
+check "step finds the run through the index" 'grep -q "intake -> pass" "$T/out"'
+check "project config cannot pick the binaries" '[[ ! -e $T/state/evil-ran ]]'
+check "project config cannot pick the agents" 'grep -qx "AGENT_AUDIT=rei" "$HOME/myruns/repo/CFG/meta"'
+RELAY_VERIFY="true" quiet new CFG2 --repo "$T/repo" --text "x" >/dev/null 2>&1 || true
+check "the environment beats the project config" 'grep -qx "VERIFY=true" "$HOME/myruns/repo/CFG2/meta"'
+RELAY_VERIFY="true" quiet new CFG3 --repo "$T/repo" --text "x" --verify "make check" >/dev/null 2>&1 || true
+check "--verify beats both" 'grep -qx "VERIFY=make check" "$HOME/myruns/repo/CFG3/meta"'
+check "a second run with the same key is refused" '! quiet new CFG --repo "$T/repo" --text "x" >/dev/null 2>&1'
+quiet status >"$T/out" 2>&1 || true
+check "status lists runs from the index" 'grep -q "^CFG " "$T/out" && grep -q "^HAPPY " "$T/out"'
+
+echo
+[[ $failures -eq 0 ]] && echo "all passed" || { echo "$failures failed"; exit 1; }
