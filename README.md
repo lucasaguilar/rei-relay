@@ -120,14 +120,20 @@ When a step fails, its line says why and where to look (`logs/<step>.err`, `veri
 rei-relay report $K    # writes report.html in the run's folder; open it in a browser
 rei-relay report       # writes ~/.rei-relay/report.html: every run, with links to each report
 rei-relay report $K --lang es   # in Spanish (or set RELAY_LANG=es in your config)
+rei-relay serve        # the same pages at http://127.0.0.1:7788/, live (--port, --lang)
 ```
 
 The language covers the page's own words. What agents and tickets wrote is shown as written, and
 step names and pass/fail stay as the command line says them.
 
-A static page, no server. At the top, one line says what the run is waiting for: you, a failed
-step, or nothing ("Audit passed after the last code change. Your turn: review the diff and
-commit."). Below it, for one run:
+`report` writes static pages that show the run as it was when you wrote them. `serve` answers with
+the same pages and keeps them current: an open page reloads by itself when a run's files change,
+so you can leave the index open in a tab while `rei-relay run` works. Stop it with Ctrl-C.
+
+At the top, one line says what the run is waiting for: you, a failed step, or nothing ("Audit
+passed after the last code change. Your turn: review the diff and commit."). It comes from the
+same rule `rei-relay run` follows, so the page and the command never disagree. Below it, for one
+run:
 - **Acceptance criteria:** each AC from `TASK.md`, what the auditor found, and what the
   implementer says covers it. Green is met; amber is met only on the implementer's word, or
   partly; red is not met or never mentioned by the auditor.
@@ -140,6 +146,11 @@ commit."). Below it, for one run:
 
 Everything an agent or a ticket wrote is escaped before the markdown is rendered, and only http(s)
 URLs become links, so text in a run can't run in your browser.
+
+`serve` is read-only and stays on your machine: it listens on 127.0.0.1 only, answers only GET,
+refuses a request that names any other host (so a website can't reach it by pointing a name at
+127.0.0.1), and its pages run no script but its own. It has no buttons yet: approving is still
+`rei-relay approve`, at a terminal.
 
 ## Two kinds of source
 

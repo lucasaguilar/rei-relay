@@ -16,7 +16,7 @@ code that talks to processes, files and the terminal.
 flowchart TB
     subgraph delivery["delivery: how a person reaches it"]
         CLI["cli/<br/>the rei-relay command"]
-        SRV["server/ (planned)<br/>rei-relay serve, a local page"]
+        SRV["server/<br/>rei-relay serve, a local page"]
     end
     APP["app/<br/>use cases: new, step, run, approve, status, export, report"]
     REP["report/<br/>pure rendering: run data in, HTML out"]
@@ -41,6 +41,7 @@ flowchart TB
 | `src/adapters/` | The real implementations: files, git, child processes, the terminal | `ports/`, `domain/`, `node:*` | providers |
 | `src/report/` | The HTML pages: a run's state, criteria, scope, steps and evidence, and the index of runs. Pure like `domain/`: it gets a run as data and returns a string, and its "what's next" line is `domain/next-step.ts`'s answer, so the page and `rei-relay run` never disagree | `domain/` | presentational components |
 | `src/app/` | The use cases: one function per command, built from domain decisions and port calls | `domain/`, `ports/`, `report/` | facade services |
+| `src/server/` | `rei-relay serve`: `routes.ts` turns a request into a response (pages, their versions, the live script, refusals), `serve.ts` is the HTTP glue | `app/`, `node:*` | routes and components, for the browser |
 | `src/cli/` | Argument parsing, exit codes, and `compose.ts`, the one place that picks the real adapters | everything | routes and components, plus the app module's providers |
 
 ### The four rules
@@ -49,7 +50,7 @@ flowchart TB
    decision be tested with a literal in a millisecond. (A test may read a file; the code may not.)
 2. **`adapters/` implement `ports/`, and only `cli/compose.ts` creates them.** A use case receives
    a `Context` with everything it may touch and never builds an adapter itself.
-3. **`cli/` and a future `server/` only call `app/`.** So the terminal and a web page always do
+3. **`cli/` and `server/` only call `app/`.** So the terminal and a web page always do
    exactly the same thing: there is one `runUntilStop`, not one per frontend.
 4. **The run files are the contract.** `meta`, `steps.tsv` and `approved/` are read and written in
    the formats of `domain/run-files.ts`. Runs written by older versions keep working, and any
@@ -89,6 +90,15 @@ folder, wherever each person keeps their runs.
 4. When the loop stops, the `Notifier` port tells you (if any step ran), and the exit code says
    why: 0 done, 2 waiting for you, 1 a step failed.
 
+### And a page: `rei-relay serve`
+
+A browser asks for `/run/KEY`. `server/routes.ts` checks the request is local and read-only, then
+calls `app/report.ts` `runPage`, which builds the run's data from its `RunStore` (the same
+snapshot `run` uses) and hands it to `report/run-page.ts`. The route adds one tag, `/live.js`,
+with a hash of the page. Every two seconds the page asks `/run/KEY/version` for the hash of the
+page as it would be now, and reloads when it differs. No watcher and no state: a page is just
+the run's files, drawn again.
+
 ## How a check knows it's stale
 
 A check vouches only for the code it saw. So the gates never ask "did verify pass?" but "did
@@ -116,7 +126,8 @@ The same idea, with file times instead of history, covers approvals: a PLAN.md e
 | Change what a step does | `app/steps.ts`. If it needs something new from the world, add it to a port first |
 | Add a setting | `domain/config.ts`: put the key in `USER_KEYS` or `PROJECT_KEYS`. A key that names a program or a command is the user's, never the project's: cloning a repo must not choose what runs on your machine |
 | Notify somewhere new | Usually a command in `RELAY_NOTIFY`; a built-in one goes in `adapters/terminal.ts` |
-| Add a frontend (`serve`) | `src/server/`, calling the same `app/` functions with a `Context` from `compose.ts` |
+| Change a page | `src/report/`: `view.ts` reads the run, `run-page.ts` and `index-page.ts` draw it, `text.ts` holds its words in each language |
+| Add to `serve` (a route, later a button) | `src/server/routes.ts`, calling an `app/` function, so the page and the command do the same thing. A button that changes a run goes through the same use case and the same gate as the command: an approval stays a person's, at a terminal |
 
 ## Testing
 
