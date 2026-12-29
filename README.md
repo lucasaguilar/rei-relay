@@ -216,14 +216,19 @@ step names and pass/fail stay as the command line says them.
 
 `report` writes static pages that show the run as it was when you wrote them. `serve` answers with
 the same pages and keeps them current: an open page reloads by itself when a run's files change,
-so you can leave the index open in a tab while `rei-relay run` works. Stop it with Ctrl-C.
+so you can leave the index open in a tab while `rei-relay run` works. It doesn't reload while
+you are typing in it (a code, a key, a ticket). Stop it with Ctrl-C.
 
 At the top, one line says what the run is waiting for: you, a failed step, or nothing ("Audit
 passed after the last code change. Your turn: review the diff and commit."). It comes from the
-same rule `rei-relay run` follows, so the page and the command never disagree. Below it, for one
+same rule `rei-relay run` follows, so the page and the command never disagree. A red line under
+it says when the worktree's code changed after it was checked: what you'd commit then is not what
+was verified. Then a bar with every stage of the workflow, the approvals included, who is in
+charge of each (the agent, rei-relay, or you) and where it stands: done, failed, running now,
+waiting for you, next, passed but runs again on new code, not yet, or not needed. Below it, for one
 run:
-- **Acceptance criteria:** each AC from `TASK.md`, what the auditor found, and what the
-  implementer says covers it. Green is met; amber is met only on the implementer's word, or
+- **Acceptance criteria:** each AC from `TASK.md`, what the auditor found (read from its table or
+  its list, however the auditor marked it), and what the implementer says covers it. Green is met; amber is met only on the implementer's word, or
   partly; red is not met or never mentioned by the auditor.
 - **Scope:** the plan's files against the files that changed.
 - **Steps:** who did each one (REI, Claude, rei-relay's checks, you), its result and its time. A step
@@ -503,13 +508,17 @@ are always denied.
 ## Checks go stale
 
 A check only vouches for the code it saw. `audit` runs only when `verify` and `scope` passed
-after the last `implement` or `fix`, and their last run is the one that counts: a check that
+after the last `implement`, `fix` or change by hand (see "The checks vouch for the exact code they
+saw" above), and their last run is the one that counts: a check that
 passes and then fails, even on the same code, has failed. `implement` refuses when `TASK.md` or `PLAN.md` changed after
 the plan was approved.
 
 ## Tests
 
-`tests/smoke.sh` runs the gates end to end with fake agents in a scratch repo: no model, no network.
+`npm test` runs the unit tests of the decisions (vitest): what runs next, the gates, what is a
+test file, what a page shows. `tests/smoke.sh` runs everything end to end through the command,
+with fake agents in a scratch repo: no model, no network. Every protection in it was checked by
+breaking it on purpose and watching the suite fail. `rei-relay demo` is the same idea for people.
 
 ## Developing rei-relay
 
@@ -592,5 +601,13 @@ own (`ana-env-help`). Two people working on the same run is not supported: runs 
 
 ## Known limits
 
-- Steps run one by one. There is no runner and no parallelism yet.
+- One run moves one step at a time, and `rei-relay run` is the only runner: no queue, no schedule,
+  no parallel steps. Several runs can move at once, each in its own worktree.
+- Test files are known by their names (`*.test.*`, `tests/`, `test_*.py`...). A test file named
+  otherwise isn't checked against the base.
+- A change with tests and no code is not checked against the base: there is nothing to fail
+  without. An agent that only adds a test that always passes gets through verify; the audit is
+  what catches that a criterion isn't met.
+- Everything runs on one machine. `serve` listens on 127.0.0.1 only; to use it from another
+  machine, use an SSH tunnel (`ssh -L 7788:127.0.0.1:7788 host`).
 - The local audit takes from half a minute to a few minutes, depending on the diff.
