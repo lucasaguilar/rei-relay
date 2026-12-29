@@ -412,13 +412,15 @@ role and sees only the diff and the evidence, but it is the same model, so it's 
 opinion. The workflow allows it on purpose (`ALLOW_SELF_AUDIT=1`) and the report shows who did what.
 
 Your own workflows go in `~/.config/rei-relay/workflows/<name>.conf`; one with a built-in's name
-replaces it. They're `KEY=value` files, read and never run:
+replaces it. They're `KEY=value` files, read and never run. A comment takes a line of its own: on
+a value's line, `#` is part of the value.
 
 ```bash
 # ~/.config/rei-relay/workflows/codex.conf
 DESCRIPTION=Codex implements, REI audits
 STEPS=intake worktree plan implement verify scope audit fix
-AGENT_IMPLEMENT=codex      # a custom agent, see below
+# codex is a custom agent, see "Who does each step"
+AGENT_IMPLEMENT=codex
 AGENT_FIX=codex
 ```
 
@@ -498,9 +500,12 @@ Placeholders in paths: `{repo}` is the repo's folder name, `{root}` its path, `{
 that holds it, and `~` your home. Some layouts:
 
 ```bash
-RELAY_RUNS_DIR=~/.rei-relay/runs/{repo}   # default: private, outside every repo
-RELAY_RUNS_DIR=~/notes/{repo}/runs    # next to your own notes about each project
-RELAY_RUNS_DIR={root}/.rei-relay/local    # inside the project; add .rei-relay/local/ to .gitignore
+# the default: private, outside every repo
+RELAY_RUNS_DIR=~/.rei-relay/runs/{repo}
+# next to your own notes about each project
+RELAY_RUNS_DIR=~/notes/{repo}/runs
+# inside the project; add .rei-relay/local/ to .gitignore
+RELAY_RUNS_DIR={root}/.rei-relay/local
 ```
 
 rei-relay keeps an index of runs in `~/.rei-relay/index.tsv` (or `$RELAY_STATE_DIR`), so a key finds its

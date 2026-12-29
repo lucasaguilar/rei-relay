@@ -486,6 +486,17 @@ check "report shows the agent that really did each step" 'grep -q "a-custom\">mo
 
 echo "# workflows: which steps run and who does them"
 "$RELAY" workflows >"$T/out" 2>&1 || true
+# The README's own example, copied as a reader would: it must load, and start a run.
+README="$(cd "$(dirname "$RELAY")/.." && pwd)/README.md"
+mkdir -p "$HOME/.config/rei-relay/workflows"
+sed -n '/^# ~\/.config\/rei-relay\/workflows\/codex.conf$/,/^```$/p' "$README" | grep -v '^```' >"$HOME/.config/rei-relay/workflows/codex.conf"
+check "the README's workflow example, copied as written, starts a run" \
+  '[[ -s $HOME/.config/rei-relay/workflows/codex.conf ]] && RELAY_AGENT_CMD_CODEX_EDIT=true "$RELAY" new WFDOC --repo "$T/repo" --workflow codex --text x >"$T/wfdoc.out" 2>&1 && grep -qx "AGENT_IMPLEMENT=codex" "$T/runs/WFDOC/meta"'
+rm "$HOME/.config/rei-relay/workflows/codex.conf"
+# The same mistake anywhere in the README: config and workflow files take a comment on a line of
+# its own, so an example with one after the value can't be copied as written.
+readme_inline_comments() { awk '/^```/{b=!b; next} b && /^[A-Z_]+=.*[[:space:]]#/' "$README"; }
+check "no KEY=value example in the README carries a comment on its line" '[[ -z "$(readme_inline_comments)" ]]'
 check "rei-relay workflows lists the built-in ones" \
   'grep -q "^full" "$T/out" && grep -q "^quick" "$T/out" && grep -q "^review" "$T/out" && grep -q "^local" "$T/out"'
 check "an unknown workflow is refused" \
