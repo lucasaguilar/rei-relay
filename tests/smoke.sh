@@ -6,7 +6,7 @@ set -euo pipefail
 RELAY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/bin/rei-relay"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin" "$T/state" "$T/home"
+mkdir -p "$T/bin" "$T/pickbin" "$T/state" "$T/home"
 # A fake HOME: the tests must never read or write the real user's rei-relay config, index or runs.
 export HOME="$T/home"
 
@@ -588,6 +588,8 @@ check "--working reviews a clean folder's commits: work already committed is wor
   '"$RELAY" new WKCLEAN --repo "$T/someones-wt" --text x --working >/dev/null 2>&1 && [[ "$(git -C "$T/repo" rev-parse refs/rei-relay/WKCLEAN)" == "$(git -C "$T/someones-wt" rev-parse HEAD)" ]]'
 check "... and refuses a folder with nothing new against its main branch" \
   '[[ -z "$(git -C "$T/repo" status --porcelain)" ]] && ! "$RELAY" new WKNONE --repo "$T/repo" --text x --working >"$T/wk.out" 2>&1 && grep -q "nothing new" "$T/wk.out"'
+check "... and a base that names nothing, rather than counting nothing against it" \
+  '! "$RELAY" new WKBAD --repo "$T/someones-wt" --text x --working --base no-such-branch >"$T/wk.out" 2>&1 && grep -q "no branch or commit named no-such-branch" "$T/wk.out" && ! "$RELAY" status WKBAD >/dev/null 2>&1'
 
 echo "# configuration: user file, project file, environment"
 mkdir -p "$HOME/.config/rei-relay" "$T/repo/.rei-relay"
@@ -652,7 +654,7 @@ echo "# serve's buttons: a paired browser, and a person's approval"
 for s in intake worktree analyze plan; do "$RELAY" step PAGE "$s" >/dev/null; done
 # serve inside a terminal (script gives it one); its stdout goes to a file, as when something captures it.
 # (macOS script writes its own file only at the end: what the terminal shows is read from its stdout.)
-(trap '' PIPE; sleep 60) | script -q /dev/null bash -c "'$RELAY' serve --port 0 >'$T/serve3.out' 2>&1" >"$T/tty.out" 2>&1 &
+(trap '' PIPE; sleep 60) | script -q /dev/null bash -c "PATH='$T/pickbin':\$PATH DISPLAY=\${DISPLAY:-:0} '$RELAY' serve --port 0 >'$T/serve3.out' 2>&1" >"$T/tty.out" 2>&1 &
 for _ in $(seq 50); do grep -q "pairing code" "$T/tty.out" 2>/dev/null && break; sleep 0.1; done
 PORT="$(sed -n 's#.*http://127.0.0.1:\([0-9]*\)/.*#\1#p' "$T/serve3.out")"
 URL="http://127.0.0.1:$PORT"
@@ -739,8 +741,22 @@ check "... says what work a git folder holds" \
   '[[ "$(fo "~/www/notyet")" == 200 ]] && grep -q "\"repoName\":\"notyet\"" "$T/body" && grep -q "\"commits\":0" "$T/body" && grep -q "\"uncommitted\":1" "$T/body"'
 rm "$HOME/www/notyet/draft.txt"
 check "... and that a plain folder holds none" '[[ "$(fo "~/www/plain-folder")" == 200 ]] && ! grep -q "\"work\"" "$T/body"'
+# Choose: serve opens the system's own folder window. A fake one here answers with what $T/pick holds,
+# or as a cancelled window when there is no such file.
+# Never the real one: it would open a window on the screen of whoever runs these checks.
+for picker in osascript zenity powershell; do
+  printf '#!/usr/bin/env bash\n[[ -f "%s" ]] || exit 1\ncat "%s"\n' "$T/pick" "$T/pick" >"$T/pickbin/$picker"; chmod +x "$T/pickbin/$picker"
+done
+check "the form offers the system's folder window" 'get -b "$JAR" "$URL/" >/dev/null && grep -q "data-action=\"choose\"" "$T/body"'
+check "... which needs a paired browser" '[[ "$(get -X POST "${J[@]}" -d "{}" "$URL/choose")" == 401 ]]'
+echo "$HOME/www/notyet/" >"$T/pick"
+check "... and answers with the folder picked there" '[[ "$(act /choose "{}")" == 200 ]] && grep -qF "{\"message\":\"$HOME/www/notyet\"}" "$T/body"'
+rm "$T/pick"
+check "... or with nothing, when the window was cancelled" '[[ "$(act /choose "{}")" == 200 ]] && grep -qF "{\"message\":\"\"}" "$T/body"'
 check "a request done in a folder of your home, as the browser picks it" \
   '[[ "$(nr WEB2 "$HOME/www/notyet" "add a.txt")" == 200 ]] && grep -qx "REPO=$HOME/www/notyet" "$T/runs/WEB2/meta"'
+check "a request with no run name says to name it, in plain words" \
+  '[[ "$(nr "" "$HOME/www/notyet" "add a.txt")" == 409 ]] && grep -q "name the run" "$T/body"'
 check "... but not in a folder that isn't under git" '[[ "$(nr WEB3 "$HOME/www/plain-folder" "add a.txt")" == 409 ]] && grep -q "not under git" "$T/body"'
 # Review what is done: the folder's commits and what isn't committed, from the page.
 rv() { act /new "{\"key\":\"$1\",\"folder\":\"$2\",\"action\":\"review\",\"workflow\":\"\",\"text\":\"a.txt says more\"}"; }
@@ -748,6 +764,13 @@ WT="$(git -C "$T/repo" worktree list --porcelain | sed -n 's/^worktree //p' | gr
 echo "more, from the page" >>"$T/someones-wt/a.txt"
 check "a paired browser reviews what is done in a worktree: its commits and what isn't committed" \
   '[[ "$(rv WEBWK "$WT")" == 200 ]] && grep -qx "WORKFLOW=review" "$T/runs/WEBWK/meta" && grep -q "^WORKING=.*someones-wt$" "$T/runs/WEBWK/meta" && [[ "$(git -C "$T/repo" rev-parse "refs/rei-relay/WEBWK^")" == "$(git -C "$T/someones-wt" rev-parse HEAD)" ]]'
+# Compare against: another branch than the main one, for a branch that grew from another.
+rvb() { act /new "{\"key\":\"$1\",\"folder\":\"$2\",\"action\":\"review\",\"base\":\"$3\",\"text\":\"a.txt says more\"}"; }
+check "... counting against the branch it is compared with, when the person picks one" \
+  '[[ "$(act /folder "{\"path\":\"$WT\",\"base\":\"manual/a-txt\"}")" == 200 ]] && grep -q "\"base\":\"manual/a-txt\"" "$T/body" && grep -q "\"commits\":0" "$T/body" && grep -q "\"uncommitted\":1" "$T/body"'
+check "... and reviewing against it" '[[ "$(rvb WEBBASE "$WT" manual/a-txt)" == 200 ]] && grep -qx "BASE=manual/a-txt" "$T/runs/WEBBASE/meta"'
+check "... but not against a branch that isn't there" \
+  '[[ "$(rvb WEBBAD "$WT" no-such-branch)" == 409 ]] && grep -q "no branch or commit named no-such-branch" "$T/body" && [[ "$(act /folder "{\"path\":\"$WT\",\"base\":\"no-such-branch\"}")" == 409 ]]'
 git -C "$T/someones-wt" checkout -q -- a.txt
 check "... and refuses a folder with nothing new to review" '[[ "$(rv WEBNONE "$HOME/www/notyet")" == 409 ]] && grep -q "nothing new" "$T/body"'
 "$RELAY" new PAGE2 --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null 2>&1

@@ -53,11 +53,11 @@ export interface FolderView {
 }
 
 /** A folder as the page's browser shows it: what is inside, and what work it holds. */
-export function folderFromPage(ctx: Context, typed: string): FolderView {
+export function folderFromPage(ctx: Context, typed: string, base = ""): FolderView {
   const path = allowedFolder(ctx, typed);
   const names = ctx.files.list(path).filter((n) => !n.startsWith(".") && ctx.files.isDir(join(path, n))).sort();
   const folders = names.slice(0, MAX_LISTED).map((name) => ({ name, path: join(path, name), git: ctx.files.exists(join(path, name, ".git")) }));
-  const work = folderWork(ctx, path);
+  const work = folderWork(ctx, path, base.trim());
   const up = dirname(path);
   return {
     path, folders, truncated: names.length > MAX_LISTED,
@@ -80,6 +80,8 @@ export interface PageNewRun {
   /** do: the agents implement the request; review: the folder's work is checked against it. */
   readonly action: string;
   readonly workflow: string;
+  /** What a review compares with; empty for the folder's main branch. */
+  readonly base: string;
 }
 
 /** Creates the run, or a Refusal saying why not. Returns its key. */
@@ -90,7 +92,8 @@ export function newRunFromPage(ctx: Context, form: PageNewRun): string {
   const folder = allowedFolder(ctx, form.folder);
   if (!folderWork(ctx, folder)) throw new Refusal(`'${folder}' is not under git: rei-relay needs git to see what changed`);
   const key = form.key.trim();
-  if (form.action === "review") newRun(ctx, { key, repo: folder, text, working: "1" });
+  if (!key) throw new Refusal("name the run: the ticket's key (PROJ-123) or a few letters of your own");
+  if (form.action === "review") newRun(ctx, { key, repo: folder, text, working: "1", ...(form.base.trim() ? { base: form.base.trim() } : {}) });
   else if (form.action === "do") newRun(ctx, { key, repo: folder, text, ...(form.workflow ? { workflow: form.workflow } : {}) });
   else throw new Refusal("pick what to do: do it, or review what is done");
   return key;

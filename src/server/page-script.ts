@@ -26,13 +26,16 @@ export const PAGE_JS = `(() => {
   // The new-run form: the request, then the folder (serve says what it holds), then what to do.
   // Only what applies to the folder picked can be pressed, and each action says what it will do.
   const form = document.querySelector(".new-run[data-text]");
-  let openFolder = async () => {}, chosen;
+  // Declared out here: the click handler, outside the form's block, uses them.
+  let openFolder = async () => {}, chosen, typedBase = () => "";
   if (form) {
     const T = JSON.parse(form.dataset.text), $ = (id) => form.querySelector("#" + id);
     // Backslashes doubled: this script is a template literal, which would eat single ones.
     const fill = (s, v) => s.replace(/\\{(\\w+)\\}/g, (_, k) => String(v[k] ?? ""));
     const key = $("nr-key"), text = $("nr-text"), folderIn = $("nr-folder"), browser = $("nr-browser"), found = $("nr-found");
-    const review = form.querySelector("[data-do=review]"), doIt = form.querySelector("[data-do=do]");
+    const review = form.querySelector("[data-do=review]"), doIt = form.querySelector("[data-do=do]"), baseIn = $("nr-base");
+    // The base is serve's (the folder's main branch) until the person types another one.
+    typedBase = () => (baseIn.dataset.typed ? baseIn.value.trim() : "");
     // The run's name comes from the request's key (PROJ-123) until the person types one.
     key.addEventListener("input", () => { key.dataset.typed = key.value ? "1" : ""; });
     text.addEventListener("input", () => {
@@ -61,6 +64,7 @@ export const PAGE_JS = `(() => {
         $("nr-review-note").textContent = $("nr-do-note").textContent = "";
         return;
       }
+      baseIn.value = w.base;
       const v = { ...w, branch: w.branch || T.noBranch, where: fill(w.isWorktree ? T.worktreeOf : T.repoNamed, { repo: w.repoName }) };
       found.textContent = fill(T.found, v);
       const anything = w.commits + w.uncommitted > 0;
@@ -69,14 +73,17 @@ export const PAGE_JS = `(() => {
       doIt.disabled = false;
       $("nr-do-note").textContent = fill(T.doItNote, v) + (w.uncommitted ? " " + T.doItUncommitted : "");
     };
-    openFolder = async (path, browse) => {
-      const r = await post("/folder", { path });
+    openFolder = async (path, browse, keepBase) => {
+      if (!keepBase) baseIn.dataset.typed = "";
+      const r = await post("/folder", { path, base: typedBase() });
       const msg = form.querySelector(".msg");
       if (!r[0]) { msg.textContent = r[1]; return; }
       msg.textContent = "";
       show(r[1], browse);
     };
     folderIn.addEventListener("change", () => openFolder(folderIn.value, !browser.hidden));
+    baseIn.addEventListener("input", () => { baseIn.dataset.typed = baseIn.value.trim() ? "1" : ""; });
+    baseIn.addEventListener("change", () => { if (chosen) openFolder(chosen.path, false, true); });
   }
 
   document.addEventListener("click", async (e) => {
@@ -97,6 +104,13 @@ export const PAGE_JS = `(() => {
       }
       result = await post(path + "/save", { file: box.dataset.file, hash: box.dataset.hash, text: raw.value });
       if (result[0]) { raw.hidden = true; location.reload(); return; }
+    } else if (button.dataset.action === "choose") {
+      // The window opens at serve, on this screen; the answer comes when the person has picked.
+      button.disabled = true;
+      result = await post("/choose", {});
+      button.disabled = false;
+      if (result[0] && result[1]) await openFolder(result[1], false);
+      if (result[0]) return;
     } else if (["browse", "open", "pick"].includes(button.dataset.action)) {
       const home = form.dataset.home, typed = box.querySelector("#nr-folder").value;
       const where = button.dataset.path || (button.dataset.action === "browse" ? typed || home : home);
@@ -105,7 +119,7 @@ export const PAGE_JS = `(() => {
     } else if (button.dataset.action === "new") {
       button.disabled = true;
       const fields = { text: val("nr-text"), key: val("nr-key"), folder: chosen ? chosen.path : val("nr-folder"),
-        action: button.dataset.do, workflow: val("nr-workflow") };
+        action: button.dataset.do, workflow: val("nr-workflow"), base: typedBase() };
       result = await post("/new", fields);
       if (result[0]) { for (const e of box.querySelectorAll("input, textarea")) e.value = ""; location.href = "/run/" + encodeURIComponent(result[1]); return; }
     } else if (button.dataset.action === "pair") {

@@ -20,13 +20,19 @@ function newRunBox(f: NewRunForm, t: Text): string {
     `<textarea id="nr-text" placeholder="${esc(n.textHint)}"></textarea>` +
     `<label for="nr-key">${esc(n.key)}</label><input id="nr-key" autocomplete="off" placeholder="PROJ-123"> <span class="mut">${esc(n.keyHint)}</span></div>` +
     `<div class="nr-step"><b>${esc(n.step2)}</b>` +
-    `<input id="nr-folder" autocomplete="off" placeholder="${esc(n.folderHint)}"><button class="secondary" data-action="browse">${esc(n.browse)}</button>` +
+    // The system's own window when serve can open one; else the page's browser, a folder at a time.
+    (f.choose ? `<button data-action="choose">${esc(n.choose)}</button>` : "") +
     (recent ? `<div class="nr-recent"><span class="mut">${esc(n.recent)}:</span> ${recent}</div>` : "") +
+    `<input id="nr-folder" autocomplete="off" placeholder="${esc(n.folderHint)}">` +
+    (f.choose ? "" : `<button class="secondary" data-action="browse">${esc(n.browse)}</button>`) +
     `<div id="nr-browser" hidden></div><p id="nr-found" class="mut">${esc(n.pickFolder)}</p></div>` +
     `<div class="nr-step"><b>${esc(n.step3)}</b>` +
     `<div class="nr-action"><button data-action="new" data-do="review" disabled>${esc(n.review)}</button><p class="mut" id="nr-review-note"></p></div>` +
-    `<div class="nr-action"><button data-action="new" data-do="do" disabled>${esc(n.doIt)}</button><p class="mut" id="nr-do-note"></p>` +
-    `<details><summary>${esc(n.advanced)}</summary><select id="nr-workflow">${workflows}</select></details></div></div>` +
+    `<div class="nr-action"><button data-action="new" data-do="do" disabled>${esc(n.doIt)}</button><p class="mut" id="nr-do-note"></p></div>` +
+    // Filled with the base the folder's work is counted against, once a folder is picked.
+    `<details><summary>${esc(n.advanced)}</summary>` +
+    `<label for="nr-base">${esc(n.baseLabel)}</label><input id="nr-base" autocomplete="off" placeholder="main"> ` +
+    `<label for="nr-workflow">${esc(n.workflowLabel)}</label><select id="nr-workflow">${workflows}</select></details></div>` +
     `<p class="mut">${esc(n.note)}</p><div class="msg"></div></div>`;
 }
 

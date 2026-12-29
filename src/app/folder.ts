@@ -1,7 +1,7 @@
 // What a folder holds, for a run started from it: the CLI's --working and serve's New run ask the
 // same question, so they agree on what "the work done here" is.
 
-import type { Context } from "./context.js";
+import { Refusal, type Context } from "./context.js";
 
 export interface FolderWork {
   /** The repo the folder belongs to: itself, or the main checkout of the worktree it is. */
@@ -19,6 +19,8 @@ export interface FolderWork {
 /** Undefined when the folder is not in a git repo. */
 export function folderWork(ctx: Context, folder: string, base?: string): FolderWork | undefined {
   if (!ctx.files.isDir(folder) || !ctx.vcs.isRepo(folder)) return undefined;
+  // A base that names nothing would count nothing new against it, and say so as if it were true.
+  if (base && !ctx.vcs.commitExists(folder, base)) throw new Refusal(`no branch or commit named ${base} in ${folder}`);
   const repo = ctx.vcs.mainRepo(folder);
   const current = ctx.vcs.currentBranch(folder);
   const branch = current && current !== "HEAD" ? current : undefined;

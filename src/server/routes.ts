@@ -51,7 +51,7 @@ function live(page: string, versionUrl: string): string {
 /** The hosts a browser on this machine sends: anything else is another site reaching in. */
 export const localHosts = (port: number): string[] => [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`];
 
-export function route(ctx: Context, req: Request, state: ServerState): Response {
+export function route(ctx: Context, req: Request, state: ServerState): Response | Promise<Response> {
   // DNS rebinding: a web page can point its own name at 127.0.0.1, but not change the Host it sends.
   if (!req.host || !localHosts(state.port).includes(req.host)) return plain(403, "rei-relay serve answers only to this machine");
   const path = new URL(req.url, "http://localhost").pathname;
@@ -60,7 +60,7 @@ export function route(ctx: Context, req: Request, state: ServerState): Response 
 
   if (path === "/page.js") return { status: 200, type: "text/javascript; charset=utf-8", body: PAGE_JS };
   if (path === "/" || path === "/version") {
-    const form = state.pairing ? newRunForm(ctx, state.pairing.knows(req.cookie)) : undefined;
+    const form = state.pairing ? { ...newRunForm(ctx, state.pairing.knows(req.cookie)), choose: !!state.folderWindow } : undefined;
     const page = indexPage(ctx, state.lang, serverLinks, form);
     return path === "/" ? html(live(page, "/version")) : version(page);
   }

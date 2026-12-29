@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Context } from "../app/context.js";
 import type { ServerState } from "./actions.js";
+import { folderWindow } from "../adapters/folder-window.js";
 import { Pairing } from "./pairing.js";
 import { route, SECURITY_HEADERS, type Response } from "./routes.js";
 
@@ -36,15 +37,17 @@ export function serve(ctx: Context, options: ServeOptions): Server {
   // stdout, so a process that started serve and reads its output doesn't get it.
   const pairing = ctx.approver.hasTerminal() ? new Pairing() : undefined;
   const state: { -readonly [K in keyof ServerState]: ServerState[K] } = {
-    port: options.port, lang: options.lang, pairing, running: new Set(),
+    port: options.port, lang: options.lang, pairing, running: new Set(), folderWindow: folderWindow(), choosing: false,
   };
   const server = createServer((req, res) => {
-    readBody(req, (body) => {
+    readBody(req, async (body) => {
       let answer: Response;
       if (body === undefined) answer = { status: 413, type: "text/plain; charset=utf-8", body: "too big\n" };
       else {
         try {
-          answer = route(ctx, {
+          // Awaited: the folder window answers when the person has picked, and the server goes on
+          // serving the other requests meanwhile.
+          answer = await route(ctx, {
             method: req.method ?? "", url: req.url ?? "/", host: req.headers.host, origin: req.headers.origin,
             cookie: req.headers.cookie, contentType: req.headers["content-type"], body,
           }, state);

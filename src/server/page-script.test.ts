@@ -22,3 +22,23 @@ describe("page script", () => {
     expect(re.exec("Fix login (PROJ-123) today")?.[0]).toBe("PROJ-123");
   });
 });
+
+// The form's helpers live inside `if (form) { ... }`; the click handler is outside it. A helper
+// used there by name threw ReferenceError on click, after the button was disabled: the page froze
+// with no message. Whatever the handler needs from the form must be declared before the block.
+describe("the new-run form block", () => {
+  it("leaves nothing the rest of the script uses by name", () => {
+    const start = PAGE_JS.indexOf("  if (form) {\n");
+    const end = PAGE_JS.indexOf("\n  }\n", start);
+    expect(start).toBeGreaterThan(0);
+    const block = PAGE_JS.slice(start, end), after = PAGE_JS.slice(end);
+    const names = [...block.matchAll(/(?:const|let)\s+([^=;]+?)\s*=/g)]
+      .flatMap((m) => (m[1] as string).split(",").map((n) => n.trim()))
+      .filter((n) => /^[A-Za-z_$][\w$]*$/.test(n));
+    const declaredInBlock = names.filter((n) => !new RegExp(`(?:const|let)[^;]*\\b${n}\\b`).test(PAGE_JS.slice(0, start)));
+    // A name the rest declares for itself (the handler's own key, msg) is its own, not the form's.
+    const ownAfter = (n: string) => new RegExp(`(?:const|let)[^;]*\\b${n}\\b\\s*=`).test(after);
+    const leaked = declaredInBlock.filter((n) => !ownAfter(n) && new RegExp(`\\b${n}\\b`).test(after));
+    expect(leaked).toEqual([]);
+  });
+});

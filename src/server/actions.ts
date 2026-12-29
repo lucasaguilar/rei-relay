@@ -5,6 +5,7 @@
 import { approveFromPage, saveFromPage, startRun } from "../app/actions.js";
 import { folderFromPage, newRunFromPage } from "../app/new-from-page.js";
 import { Refusal, type Context } from "../app/context.js";
+import type { FolderWindow } from "../adapters/folder-window.js";
 import { sessionCookie, type Pairing } from "./pairing.js";
 import type { Request, Response } from "./routes.js";
 
@@ -15,6 +16,10 @@ export interface ServerState {
   readonly pairing: Pairing | undefined;
   /** Runs started from a page and still going, by key. */
   readonly running: Set<string>;
+  /** The system's folder window, when this machine has one. */
+  readonly folderWindow: FolderWindow | undefined;
+  /** One folder window at a time: a second press would stack windows the person must close. */
+  choosing: boolean;
 }
 
 const json = (status: number, message: unknown, headers: Record<string, string> = {}): Response => ({
@@ -34,7 +39,7 @@ function bodyOf(req: Request): Record<string, unknown> | undefined {
 }
 const field = (body: Record<string, unknown>, name: string): string => (typeof body[name] === "string" ? (body[name] as string) : "");
 
-export function post(ctx: Context, req: Request, path: string, state: ServerState): Response {
+export function post(ctx: Context, req: Request, path: string, state: ServerState): Response | Promise<Response> {
   const { pairing } = state;
   if (!pairing) return json(403, "the buttons are off: rei-relay serve was not started at a terminal");
   if (req.origin !== `http://${req.host}`) return json(403, "only rei-relay serve's own page may do this");
@@ -50,9 +55,18 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
   }
   if (!pairing.knows(req.cookie)) return json(401, "pair this browser first, with the code at serve's terminal");
 
+  if (path === "/choose") {
+    if (!state.folderWindow) return json(501, "this machine has no folder window serve can open: browse instead");
+    if (state.choosing) return json(409, "a folder window is already open: look for it behind the browser");
+    state.choosing = true;
+    return state.folderWindow(ctx.paths.userHome).then(
+      (picked) => json(200, picked),
+      () => json(200, ""),
+    ).finally(() => { state.choosing = false; });
+  }
   if (path === "/folder") {
     try {
-      return json(200, folderFromPage(ctx, field(body, "path")));
+      return json(200, folderFromPage(ctx, field(body, "path"), field(body, "base")));
     } catch (e) {
       if (e instanceof Refusal) return json(409, e.message);
       throw e;
@@ -62,7 +76,7 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     try {
       const key = newRunFromPage(ctx, {
         key: field(body, "key"), text: field(body, "text"), folder: field(body, "folder"),
-        action: field(body, "action"), workflow: field(body, "workflow"),
+        action: field(body, "action"), workflow: field(body, "workflow"), base: field(body, "base"),
       });
       return json(200, key);
     } catch (e) {
