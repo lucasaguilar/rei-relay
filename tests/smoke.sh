@@ -288,6 +288,23 @@ check "killed mid-check, the change is set aside" '! [[ -e $WT_R/a.txt ]] && [[ 
 check "... and the next step puts it back first, as it was" \
   '[[ "$(sums)" == "$SUMS" ]] && ! [[ -e $T/runs/REDKILL/aside ]] && grep -q "put back" "$T/out" && ! cut -f2 "$T/runs/REDKILL/steps.tsv" | grep -qx change'
 
+echo "# a hung agent or verify is stopped, never waited for forever"
+# 0.04 minutes = 2.4 s. The odd sleep is so no other process on the machine is taken for ours.
+(
+  export RELAY_AGENT_INTAKE=hang RELAY_AGENT_CMD_HANG_READ='sleep 31.7 & sleep 31.7' RELAY_AGENT_TIMEOUT=0.04
+  "$RELAY" new HANG --repo "$T/repo" --text "x" --verify true >/dev/null
+  SECONDS=0; "$RELAY" step HANG intake >"$T/out" 2>&1 || true; echo "$SECONDS" >"$T/hang.secs"
+)
+check "an agent that hangs is stopped at RELAY_AGENT_TIMEOUT, and its step fails saying so" \
+  '[[ "$(cat "$T/hang.secs")" -lt 15 ]] && tail -1 "$T/runs/HANG/steps.tsv" | grep -q "intake.fail.*did not finish in 2s (RELAY_AGENT_TIMEOUT)"'
+check "... with every process it started" '! pgrep -f "sleep 31.7" >/dev/null'
+red_run VHANG '' 'sleep 31.7'
+SECONDS=0; RELAY_VERIFY_TIMEOUT=0.04 "$RELAY" step VHANG verify >"$T/out" 2>&1 || true
+check "a verify that hangs (a test runner in watch mode) is stopped at RELAY_VERIFY_TIMEOUT" \
+  '[[ $SECONDS -lt 15 ]] && tail -1 "$T/runs/VHANG/steps.tsv" | grep -q "verify.fail.*did not finish in 2s (RELAY_VERIFY_TIMEOUT)" && ! pgrep -f "sleep 31.7" >/dev/null'
+check "a limit that is not a number of minutes is refused, saying what it takes" \
+  '! RELAY_AGENT_TIMEOUT=soon "$RELAY" step VHANG scope >"$T/out" 2>&1 && grep -q "RELAY_AGENT_TIMEOUT.*minutes" "$T/out"'
+
 echo "# report: one HTML page per run, and an index"
 echo '<script>alert(1)</script>' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >"$T/out" 2>&1 || true

@@ -59,11 +59,17 @@ export interface AgentCall {
   /** Where the agent's answer goes, and its errors. */
   readonly outFile: string;
   readonly errFile: string;
+  /** Stopped after this, with every process it started; no limit when undefined. */
+  readonly limitSeconds?: number;
 }
 
+/** What a command that ran under a time limit and was stopped returns, instead of an exit code. */
+export const TIMED_OUT = "timed out";
+export type Exit = number | typeof TIMED_OUT;
+
 export interface Agents {
-  /** Runs the agent and returns its exit code. */
-  run(call: AgentCall): number;
+  /** Runs the agent and returns its exit code, or TIMED_OUT. */
+  run(call: AgentCall): Exit;
   /**
    * Sets a new worktree up for <agent> (REI needs its config there), and returns the worktree's
    * folders that are the agent's own, not the change: scope and the diff leave them out.
@@ -72,8 +78,8 @@ export interface Agents {
 }
 
 export interface Shell {
-  /** Runs <command> with bash in <cwd>, stdout and stderr to <log>. Returns the exit code. */
-  run(command: string, cwd: string, log: string): number;
+  /** Runs <command> with bash in <cwd>, stdout and stderr to <log>. Returns the exit code, or TIMED_OUT past <limitSeconds>. */
+  run(command: string, cwd: string, log: string, limitSeconds?: number): Exit;
   /** Runs <program> with <args> in <cwd>, its output to <log>. Returns the exit code. */
   exec(program: string, args: readonly string[], cwd: string, log: string): number;
   /** Runs <program> and returns what it printed, trimmed; undefined when it failed. */

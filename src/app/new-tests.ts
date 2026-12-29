@@ -6,11 +6,13 @@
 // Then the change is put back, and its fingerprint must be what verify saw.
 
 import { ignoredOf } from "../domain/agents.js";
+import { limitSeconds, VERIFY_LIMIT } from "../domain/limits.js";
 import { testChanges } from "../domain/test-changes.js";
 import { splitTests } from "../domain/test-files.js";
-import type { RunStore } from "../ports/index.js";
+import { TIMED_OUT, type Exit, type RunStore } from "../ports/index.js";
 import { setting, type Context } from "./context.js";
 import { treeNow } from "./tree.js";
+
 
 export interface NewTestsCheck {
   readonly ok: boolean;
@@ -39,6 +41,10 @@ export function lookAtTestChanges(ctx: Context, run: RunStore, wt: string): NewT
   return n === 0 ? { ok: true, summary: "" } : { ok: true, detail: `${n} test change${n === 1 ? "" : "s"} to look at`, summary: listed };
 }
 
+/** How long the verify command may run, on the change's code or the base's. */
+export const verifyLimit = (ctx: Context): number | undefined =>
+  limitSeconds(setting(ctx, VERIFY_LIMIT.name), VERIFY_LIMIT.defaultMinutes);
+
 /** Where a change waits while the check runs on the base's code. */
 const asideDir = (run: RunStore): string => run.path("aside");
 
@@ -66,13 +72,15 @@ export function checkNewTests(ctx: Context, run: RunStore, command: string, wt: 
 
   const before = treeNow(ctx, run);
   const dir = asideDir(run);
-  let onBase: number;
-  let withTests: number;
+  // The same limit as verify's: the base's code may hang where the change's didn't.
+  const limit = verifyLimit(ctx);
+  let onBase: Exit;
+  let withTests: Exit;
   ctx.vcs.setAside(wt, base, [...tests, ...code], dir);
   try {
-    onBase = ctx.shell.run(command, wt, run.path("verify-base.log"));
+    onBase = ctx.shell.run(command, wt, run.path("verify-base.log"), limit);
     ctx.vcs.putBack(wt, dir, tests);
-    withTests = ctx.shell.run(command, wt, run.path("verify-new-tests.log"));
+    withTests = ctx.shell.run(command, wt, run.path("verify-new-tests.log"), limit);
   } finally {
     ctx.vcs.putBack(wt, dir);
   }
@@ -84,6 +92,14 @@ export function checkNewTests(ctx: Context, run: RunStore, command: string, wt: 
   ctx.vcs.discardAside(dir);
 
   const which = `New tests (${named(tests)})`;
+  // A run stopped by the limit says nothing either way: hung is neither a pass nor a fail.
+  if (onBase === TIMED_OUT || withTests === TIMED_OUT) {
+    return {
+      ok: true,
+      detail: "the new tests are unproven: verify on the base's code did not finish in time",
+      summary: `${which}: unproven, verify on the base's code did not finish within ${VERIFY_LIMIT.name}.`,
+    };
+  }
   if (onBase !== 0) {
     return {
       ok: true,

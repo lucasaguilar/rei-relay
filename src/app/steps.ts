@@ -8,10 +8,11 @@ import {
 } from "../domain/agent-output.js";
 import { expandPath } from "../domain/config.js";
 import { diffTooBig } from "../domain/gates.js";
+import { AGENT_LIMIT, forHumans, limitSeconds, VERIFY_LIMIT } from "../domain/limits.js";
 import type { StepName } from "../domain/workflow.js";
 import { inWorkflow } from "../domain/workflow.js";
-import type { RunStore } from "../ports/index.js";
-import { checkNewTests, lookAtTestChanges } from "./new-tests.js";
+import { TIMED_OUT, type RunStore } from "../ports/index.js";
+import { checkNewTests, lookAtTestChanges, verifyLimit } from "./new-tests.js";
 import { recordChecked } from "./tree.js";
 import { Refusal, setting, type Context } from "./context.js";
 import { DEFAULT_DIFF_MAX_CHARS } from "./new-run.js";
@@ -36,9 +37,12 @@ function worktreeOf(ctx: Context, run: RunStore): string {
 /** Runs the step's agent. Undefined when it worked, or the failure to record. */
 function callAgent(ctx: Context, run: RunStore, step: StepName, out: string, workspace: string, prompt: string): StepResult | undefined {
   const agent = agentOf(run.meta(), step);
+  const limit = limitSeconds(setting(ctx, AGENT_LIMIT.name), AGENT_LIMIT.defaultMinutes);
   const code = ctx.agents.run({
     agent, step, mode: modeOf(step), workspace, promptFile: prompt, outFile: run.path(out), errFile: run.path(`logs/${step}.err`),
+    limitSeconds: limit,
   });
+  if (code === TIMED_OUT) return fail(`${agent} did not finish in ${forHumans(limit ?? 0)} (${AGENT_LIMIT.name}): stopped, with every process it started`);
   return code === 0 ? undefined : fail(`${agent} failed, see logs/${step}.err`);
 }
 
@@ -142,7 +146,8 @@ function verify(ctx: Context, run: RunStore): StepResult {
     run.meta().get("VERIFY") ||
     defaultVerify(ctx.files.exists(join(wt, "package.json")), ctx.files.exists(join(wt, "tsconfig.json")));
   if (!command) throw new Refusal(`no verify command: pass --verify to 'rei-relay new', or add VERIFY=<cmd> to ${run.path("meta")}`);
-  const code = ctx.shell.run(command, wt, run.path("verify.log"));
+  const limit = verifyLimit(ctx);
+  const code = ctx.shell.run(command, wt, run.path("verify.log"), limit);
   // After it ran: whatever the command itself wrote is part of what it judged.
   recordChecked(ctx, run);
   // What the auditor is told about verify: the command, its exit code and the end of its output,
@@ -151,6 +156,7 @@ function verify(ctx: Context, run: RunStore): StepResult {
   const tail = log ? `${log.split("\n").slice(-25).join("\n")}\n` : "";
   const summary = `Command: ${command}\nResult: exit ${code}\nLast lines of its output:\n${tail}`;
   run.write("verify-summary.txt", summary);
+  if (code === TIMED_OUT) return fail(`'${command}' did not finish in ${forHumans(limit ?? 0)} (${VERIFY_LIMIT.name}): stopped. A test runner in watch mode never ends: run it once (vitest run)`);
   if (code !== 0) return fail(`'${command}' exited ${code}, see verify.log`);
   const looks = lookAtTestChanges(ctx, run, wt);
   if (!looks.ok) {

@@ -5,7 +5,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, r
 import { join } from "node:path";
 import { spawnSync, type StdioOptions } from "node:child_process";
 import { customCommandKey } from "../domain/agents.js";
-import type { AgentCall, Agents } from "../ports/index.js";
+import { TIMED_OUT, type AgentCall, type Agents, type Exit } from "../ports/index.js";
+import { guarded } from "./watchdog.js";
 
 // Planning may read but not write. Implementing may edit and run checks, but never commit or
 // push: the person reviews and commits.
@@ -71,17 +72,18 @@ export class CliAgents implements Agents {
     return [".rei/"];
   }
 
-  run(call: AgentCall): number {
+  run(call: AgentCall): Exit {
     const inv = this.invocation(call);
     const tmp = `${call.outFile}.tmp`;
     const out = openSync(tmp, "w");
     const err = openSync(call.errFile, "w");
     const input = inv.promptOnStdin ? openSync(call.promptFile, "r") : "inherit";
-    let code: number;
+    let code: Exit;
     try {
       const stdio = [input, out, err] satisfies StdioOptions;
-      const r = spawnSync(inv.program, inv.args, { cwd: call.workspace, stdio, env: { ...process.env, ...inv.env } });
-      code = r.status ?? 1;
+      const g = guarded(inv.program, inv.args, call.limitSeconds, `${call.errFile}.limit`);
+      const r = spawnSync(g.program, g.args, { cwd: call.workspace, stdio, env: { ...process.env, ...inv.env } });
+      code = g.timedOut() ? TIMED_OUT : (r.status ?? 1);
     } finally {
       closeSync(out);
       closeSync(err);

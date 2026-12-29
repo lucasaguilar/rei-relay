@@ -8,6 +8,7 @@ import type { Outcome } from "../ports/index.js";
 import type { RunStore } from "../ports/index.js";
 import { Refusal, setting, type Context } from "./context.js";
 import { withRunLock } from "./run-lock.js";
+import { AGENT_LIMIT, limitProblem, VERIFY_LIMIT } from "../domain/limits.js";
 import { putBackAside } from "./new-tests.js";
 import { noticeOutsideChange } from "./tree.js";
 import { STEPS } from "./steps.js";
@@ -28,6 +29,11 @@ export function runStep(ctx: Context, key: string, step: string): boolean {
 // The step itself, for a caller that already holds the run.
 function stepHeld(ctx: Context, run: RunStore, step: string): boolean {
   if (!isStepName(step)) throw new Refusal(`step: unknown step '${step}'`);
+  // A mistyped limit is said before anything runs, not found out when an agent hangs.
+  for (const l of [AGENT_LIMIT, VERIFY_LIMIT]) {
+    const problem = limitProblem(l.name, setting(ctx, l.name));
+    if (problem) throw new Refusal(problem);
+  }
   // First of all: a change a killed check set aside goes back before anything reads the code.
   putBackAside(ctx, run);
   // Before the gate, so that code edited by hand since the last check voids it now.

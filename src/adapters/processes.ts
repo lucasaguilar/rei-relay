@@ -7,7 +7,9 @@ import { dirname } from "node:path";
 import { spawn, spawnSync, type StdioOptions } from "node:child_process";
 import { notTheChange } from "../domain/agent-output.js";
 import type { Shell, Vcs } from "../ports/index.js";
+import { TIMED_OUT } from "../ports/index.js";
 import { discardAside, putBack, setAside } from "./aside.js";
+import { guarded } from "./watchdog.js";
 
 /** Runs with stdout and stderr both going to <log>, as `>log 2>&1` does. */
 function toLog(program: string, args: readonly string[], cwd: string, log: string): number {
@@ -26,7 +28,11 @@ function capture(program: string, args: readonly string[], cwd: string): string 
 }
 
 export const shell: Shell = {
-  run: (command, cwd, log) => toLog("bash", ["-c", command], cwd, log),
+  run(command, cwd, log, limitSeconds) {
+    const g = guarded("bash", ["-c", command], limitSeconds, `${log}.limit`);
+    const code = toLog(g.program, g.args, cwd, log);
+    return g.timedOut() ? TIMED_OUT : code;
+  },
   exec: (program, args, cwd, log) => toLog(program, args, cwd, log),
   capture,
   passthrough(program, args, env, input) {
