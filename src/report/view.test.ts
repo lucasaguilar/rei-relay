@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { READY_TASK, REVIEW, run } from "../domain/__fixtures__/run.js";
 import { text } from "./text.js";
-import { rows, stateOf } from "./view.js";
+import { approvals, rows, stateOf } from "./view.js";
 
 const en = text("en");
 const WT = { WORKTREE: "/wt" };
@@ -42,6 +42,12 @@ describe("stateOf", () => {
 });
 
 describe("rows", () => {
+  it("count your approvals, not your edits, though both are yours", () => {
+    const rs = rows(run({ history: ["edit-plan pass", "approve-plan pass", "edit-notes pass"] }));
+    expect(rs.map((r) => r.actor)).toEqual(["you", "you", "you"]);
+    expect(approvals(rs)).toBe(1);
+  });
+
   it("names who did each step and marks a step that ran again later", () => {
     const rs = rows(run({ meta: { AGENT_PLAN: "mock" }, history: ["plan fail", "approve-plan pass", "verify pass", "plan pass"] }));
     expect(rs.map((r) => r.actor)).toEqual(["mock", "you", "relay", "mock"]);

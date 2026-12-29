@@ -2,7 +2,7 @@
 // refused unless serve was started at a terminal, the request comes from serve's own page (Origin),
 // carries JSON (a cross-site form can't), and, past pairing, a paired browser's session.
 
-import { approveFromPage, startRun } from "../app/actions.js";
+import { approveFromPage, saveFromPage, startRun } from "../app/actions.js";
 import { addRepoFromPage, newRunFromPage } from "../app/new-from-page.js";
 import { Refusal, type Context } from "../app/context.js";
 import { sessionCookie, type Pairing } from "./pairing.js";
@@ -71,7 +71,7 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     }
   }
 
-  const m = /^\/run\/([^/]+)\/(approve|run)$/.exec(path);
+  const m = /^\/run\/([^/]+)\/(approve|run|save)$/.exec(path);
   if (!m) return json(404, "not found");
   let key: string;
   try {
@@ -80,6 +80,9 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     return json(400, "bad run key");
   }
   try {
+    if (m[2] === "save") {
+      return json(200, saveFromPage(ctx, key, field(body, "file"), field(body, "text"), field(body, "hash")));
+    }
     if (m[2] === "approve") {
       return json(200, approveFromPage(ctx, key, field(body, "gate"), field(body, "key"), field(body, "hash")));
     }

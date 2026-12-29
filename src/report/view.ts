@@ -27,7 +27,7 @@ export interface Row extends StepRecord {
 
 // Who acts in each step: the agent fixed in the run's meta, rei-relay's own checks, or you.
 const actorOf = (step: string, meta: RunSnapshot["meta"]): string =>
-  step.startsWith("approve") ? "you" : (AGENT_STEPS as readonly string[]).includes(step) ? agentOf(meta, step) : "relay";
+  step.startsWith("approve") || step.startsWith("edit-") ? "you" : (AGENT_STEPS as readonly string[]).includes(step) ? agentOf(meta, step) : "relay";
 
 export function rows(s: RunSnapshot): Row[] {
   return s.steps.map((r, i) => ({
@@ -43,7 +43,7 @@ export const actorLabel = (a: string): string => ({ rei: "REI", claude: "Claude"
 export const agentsIn = (rs: readonly Row[]): string[] => [...new Set(rs.map((r) => r.actor).filter((a) => a !== "relay" && a !== "you"))];
 export const secondsBy = (rs: readonly Row[], actor: string): number =>
   rs.filter((r) => r.actor === actor).reduce((t, r) => t + r.seconds, 0);
-export const approvals = (rs: readonly Row[]): number => rs.filter((r) => r.actor === "you").length;
+export const approvals = (rs: readonly Row[]): number => rs.filter((r) => r.step.startsWith("approve-")).length;
 export const notPassedNow = (rs: readonly Row[]): number => rs.filter((r) => r.result !== "pass" && !r.supersededBy).length;
 
 /** The run's state in the words the person needs, with its colour: ok, warn or bad. */

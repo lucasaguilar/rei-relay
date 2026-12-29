@@ -4,7 +4,9 @@
 export const PAGE_JS = `(() => {
   const me = document.currentScript, version = me.dataset.version, src = me.dataset.src;
   // Never reload over what the person is writing: a pasted ticket would be lost.
-  const typing = () => [...document.querySelectorAll("input, textarea")].some((e) => e.value || e === document.activeElement);
+  // Only what is on screen: an editor's hidden box holds the document, not something being typed.
+  const typing = () => [...document.querySelectorAll("input, textarea")]
+    .some((e) => e.offsetParent !== null && (e.value || e === document.activeElement));
   // Ask for the page's version every two seconds and reload when the run changed. Polling, not a
   // socket: it survives serve restarting, and a run's files change a few times a minute.
   setInterval(async () => {
@@ -28,7 +30,18 @@ export const PAGE_JS = `(() => {
     const path = "/run/" + encodeURIComponent(key);
     let result;
     const val = (id) => box.querySelector("#" + id).value;
-    if (button.dataset.action === "add-repo") {
+    if (["edit", "cancel", "save"].includes(button.dataset.action)) {
+      const raw = box.querySelector(".raw"), show = (name, on) => { box.querySelector("[data-action=" + name + "]").hidden = !on; };
+      if (button.dataset.action !== "save") {
+        const editing = button.dataset.action === "edit";
+        if (!editing) raw.value = raw.defaultValue;
+        raw.hidden = !editing; show("edit", !editing); show("save", editing); show("cancel", editing);
+        if (editing) raw.focus();
+        return;
+      }
+      result = await post(path + "/save", { file: box.dataset.file, hash: box.dataset.hash, text: raw.value });
+      if (result[0]) { raw.hidden = true; location.reload(); return; }
+    } else if (button.dataset.action === "add-repo") {
       result = await post("/repos", { path: val("nr-add") });
       const select = box.querySelector("#nr-repo");
       if (result[0] && !select) { box.querySelector("#nr-add").value = ""; location.reload(); return; }

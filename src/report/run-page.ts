@@ -115,7 +115,20 @@ function controls(c: Controls, t: Text): string {
   return "";
 }
 
-function evidence(run: v.RunSource, t: Text, open?: string): string {
+// Edit and save, for the documents you may change now: the text as it is, in a hidden box the
+// page's script shows. Escaped like everything else: a textarea shows a tag, it doesn't run it.
+function editor(c: Controls | undefined, file: string | undefined, content: string, t: Text): string {
+  const e = c?.editable?.find((x) => x.file === file);
+  if (!e || !c) return "";
+  return `<div class="controls editor" data-key="${esc(c.key)}" data-file="${esc(e.file)}" data-hash="${esc(e.hash)}">` +
+    `<textarea class="raw" hidden>${esc(content)}</textarea>` +
+    `<button data-action="edit">${esc(t.controls.edit)}</button>` +
+    `<button data-action="save" hidden>${esc(t.controls.save)}</button>` +
+    `<button data-action="cancel" class="secondary" hidden>${esc(t.controls.cancel)}</button>` +
+    `<div class="msg"></div></div>`;
+}
+
+function evidence(run: v.RunSource, t: Text, open?: string, c?: Controls): string {
   const log = run.read("verify.log");
   const verify = run.read("verify-summary.txt") || (log ? log.split("\n").slice(-25).join("\n") : "");
   const extraAudits = run.files.filter((f) => /^AUDIT-.+\.md$/.test(f));
@@ -133,7 +146,8 @@ function evidence(run: v.RunSource, t: Text, open?: string): string {
     const shown = file === "change.diff" ? renderDiff(content)
       : file?.endsWith(".md") ? `<div class="md">${renderMarkdown(content)}</div>`
       : `<pre>${esc(content)}</pre>`;
-    out += `<details${file && file === open ? " open" : ""}><summary>${esc(label)}${file ? ` <span class="mut">${esc(file)}</span>` : ""}</summary>${shown}</details>`;
+    out += `<details${file && file === open ? " open" : ""}><summary>${esc(label)}${file ? ` <span class="mut">${esc(file)}</span>` : ""}</summary>` +
+      `${shown}${editor(c, file, content, t)}</details>`;
   }
   return out;
 }
@@ -143,6 +157,6 @@ export function runPage(run: v.RunSource, t: Text, links: Links, c?: Controls): 
   // The file waiting for your approval is open, so you read it where you approve it.
   const open = c?.approve ? GATE_FILE[c.approve.gate] : undefined;
   const body = header(run, rs, t, links) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
-    stepsTable(rs, t) + evidence(run, t, open) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
+    stepsTable(rs, t) + evidence(run, t, open, c) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
   return page(t, `${run.snapshot.meta.get("KEY") ?? "run"} · rei-relay`, body);
 }

@@ -8,7 +8,7 @@ import type { Controls } from "../report/page.js";
 import { gateFile, recordApproval } from "./commands.js";
 import { Refusal, type Context } from "./context.js";
 import { busyMessage } from "../domain/run-lock.js";
-import { holderOf } from "./run-lock.js";
+import { holderOf, withRunLock } from "./run-lock.js";
 import { findRun } from "./run-step.js";
 
 /** A fingerprint of what a file said, so an approval can name the version the person read. */
@@ -23,15 +23,49 @@ function offer(ctx: Context, key: string): Offer {
   return undefined; // done, stopped, or waiting for answers you write in TASK.md
 }
 
+/** A pasted document, not a codebase: past this it is the wrong thing pasted. */
+const MAX_DOC_CHARS = 200_000;
+
+/**
+ * What you may edit now, from a page: the document a gate waits on you for (TASK.md to approve it
+ * or to answer the analysis, PLAN.md to approve it) and your notes. Never what an agent or a check
+ * wrote: AUDIT.md, IMPLEMENT.md, verify.log, steps.tsv are evidence, and evidence isn't edited.
+ */
+export function editableFiles(ctx: Context, key: string): string[] {
+  const next = nextStep(ctx.openRun(findRun(ctx, key)).snapshot());
+  const gate = next.kind === "wait" ? (next.reason === "plan" ? "PLAN.md" : "TASK.md") : undefined;
+  return gate ? [gate, "NOTES.md"] : ["NOTES.md"];
+}
+
+/** Saves a document edited in a paired page, if it is <file> as the page showed it. */
+export function saveFromPage(ctx: Context, key: string, file: string, text: string, hash: string): string {
+  if (!editableFiles(ctx, key).includes(file)) throw new Refusal(`${file} is not yours to edit now`);
+  if (text.length > MAX_DOC_CHARS) throw new Refusal(`${file} would be over ${MAX_DOC_CHARS} characters`);
+  const run = ctx.openRun(findRun(ctx, key));
+  // Held while it writes: no step may read half of it, nor start from the old one.
+  return withRunLock(ctx, run, key, "an edit from a page", () => {
+    if (textHash(run.read(file) ?? "") !== hash) {
+      throw new Refusal(`${file} changed since this page showed it: reload, and edit the new one`);
+    }
+    run.write(file, text.endsWith("\n") ? text : `${text}\n`);
+    // In the history, so a TASK.md or PLAN.md that a person changed says so.
+    const what = file.replace(/\.md$/, "").toLowerCase();
+    run.appendStep({ at: ctx.clock.nowIso(), step: `edit-${what}`, result: "pass", seconds: 0, detail: "by hand, in a paired browser" });
+    return `${file} saved`;
+  });
+}
+
 /** The buttons a run's page shows, for a browser that is (or isn't) paired. */
 export function controlsFor(ctx: Context, key: string, paired: boolean, startedHere: boolean): Controls {
   // Busy from anywhere: this page, a terminal, another serve. While it moves, nothing is offered.
   const running = startedHere || holderOf(ctx, ctx.openRun(findRun(ctx, key))) !== undefined;
   const o = offer(ctx, key);
-  if (!paired || running || !o) return { key, paired, running };
-  if (o.kind === "run") return { key, paired, running, canRun: true };
+  if (!paired || running) return { key, paired, running };
   const run = ctx.openRun(findRun(ctx, key));
-  return { key, paired, running, approve: { gate: o.gate, hash: textHash(run.read(gateFile(run, o.gate)) ?? "") } };
+  const editable = editableFiles(ctx, key).map((file) => ({ file, hash: textHash(run.read(file) ?? "") }));
+  if (!o) return { key, paired, running, editable };
+  if (o.kind === "run") return { key, paired, running, canRun: true, editable };
+  return { key, paired, running, editable, approve: { gate: o.gate, hash: textHash(run.read(gateFile(run, o.gate)) ?? "") } };
 }
 
 /** An approval from a paired page. <typed> is what the person typed; <hash>, the file they saw. */

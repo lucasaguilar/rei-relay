@@ -57,6 +57,9 @@ const en = {
     runNote: "Starts rei-relay run here, as you would at a terminal. It stops at the next approval, a failure or the end.",
     running: "This run is moving: rei-relay is running its steps. This page follows it; started from here, its output goes to logs/run.log.",
     approve: (gate: string) => `Approve the ${gate}`,
+    edit: "Edit",
+    save: "Save",
+    cancel: "Cancel",
     approveNote: (file: string) => `Read ${file} below first. You'll type the run key to approve this exact version.`,
   },
   newRun: {
@@ -148,6 +151,9 @@ const es: typeof en = {
     runNote: "Lanza rei-relay run, como en la terminal. Frena en la próxima aprobación, en una falla o al terminar.",
     running: "Esta corrida está en marcha: rei-relay está corriendo sus pasos. La página la sigue; si la lanzaste desde acá, su salida va a logs/run.log.",
     approve: (gate: string) => `Aprobar ${gate === "plan" ? "el plan" : "la tarea"}`,
+    edit: "Editar",
+    save: "Guardar",
+    cancel: "Cancelar",
     approveNote: (file: string) => `Primero leé ${file} más abajo. Vas a escribir la clave de la corrida para aprobar esta versión exacta.`,
   },
   newRun: {

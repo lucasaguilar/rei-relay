@@ -74,6 +74,8 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .controls p{margin:8px 0 0;font-size:13px}.controls .msg{margin-top:8px;font:13px var(--mono);color:var(--warn)}
 .controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
 .controls button:disabled{opacity:.5;cursor:wait}
+.controls button.secondary{color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);margin-left:6px}
+.controls.editor{margin-top:12px}.controls.editor textarea{min-height:320px}
 .controls textarea{display:block;width:100%;min-height:180px;font:13px/1.5 var(--mono);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:10px;margin:10px 0}
 .controls select{font:14px var(--sans);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:8px;margin:10px 8px 0 0}
 .controls label{display:inline-block;font:12px var(--mono);color:var(--dim);margin-right:4px}
@@ -102,6 +104,8 @@ export interface Controls {
   /** Something is moving the run now: a page's Run, a terminal, another serve. */
   readonly running: boolean;
   readonly canRun?: boolean;
+  /** The documents you may edit now, each with a fingerprint of it as this page shows it. */
+  readonly editable?: readonly { readonly file: string; readonly hash: string }[];
   /** The gate waiting for you, and a fingerprint of the file as this page shows it. */
   readonly approve?: { readonly gate: string; readonly hash: string };
 }

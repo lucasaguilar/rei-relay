@@ -474,6 +474,20 @@ check "approving needs the run key typed" \
   '[[ "$(act /run/PAGE/approve "{\"gate\":\"plan\",\"key\":\"NOPE\",\"hash\":\"$HASH\"}")" == 409 ]] && [[ ! -e $T/runs/PAGE/approved/plan ]]'
 check "... and approves only what the run waits for" \
   '[[ "$(act /run/PAGE/approve "{\"gate\":\"task\",\"key\":\"PAGE\",\"hash\":\"$HASH\"}")" == 409 ]] && [[ ! -e $T/runs/PAGE/approved/task ]]'
+# Editing the document under review, from the page: only yours, only while it waits for you.
+get -b "$JAR" "$URL/run/PAGE" >/dev/null
+PHASH="$(sed -n 's/.*data-file="PLAN.md" data-hash="\([0-9a-f]*\)".*/\1/p' "$T/body")"
+check "a run waiting on its plan lets you edit PLAN.md and your notes, nothing else" \
+  '[[ -n $PHASH ]] && grep -q "data-file=\"NOTES.md\"" "$T/body" && ! grep -q "data-file=\"TASK.md\"" "$T/body" && ! grep -q "data-file=\"AUDIT.md\"" "$T/body"'
+save() { act /run/PAGE/save "{\"file\":\"$1\",\"hash\":\"$2\",\"text\":\"$3\"}"; }
+check "saving needs a paired browser" '[[ "$(get -X POST "${J[@]}" -d "{\"file\":\"PLAN.md\",\"hash\":\"$PHASH\",\"text\":\"x\"}" "$URL/run/PAGE/save")" == 401 ]]'
+check "... a file that is yours to edit now" '[[ "$(save TASK.md "$PHASH" "x")" == 409 && "$(save meta "$PHASH" "x")" == 409 ]] && grep -q "not yours to edit now" "$T/body"'
+check "... and the version you were shown" '[[ "$(save PLAN.md 0000 "x")" == 409 ]] && grep -q "changed since" "$T/body"'
+check "a paired browser saves PLAN.md, recorded as yours" \
+  '[[ "$(save PLAN.md "$PHASH" "## Files\\n- \`a.txt\`\\n\\nedited by hand\\n")" == 200 ]] && grep -q "edited by hand" "$T/runs/PAGE/PLAN.md" && tail -1 "$T/runs/PAGE/steps.tsv" | grep -q "edit-plan.*pass.*paired browser"'
+check "... and the run still waits for you to approve it" '! [[ -e $T/runs/PAGE/approved/plan ]] && get -b "$JAR" "$URL/run/PAGE" >/dev/null && grep -q "data-action=\"approve\"" "$T/body"'
+check "a long ticket fits in a POST (up to what New run takes)" \
+  '[[ "$(act /new "{\"key\":\"LONG\",\"repo\":\"$T/repo\",\"workflow\":\"quick\",\"branch\":\"\",\"text\":\"$(head -c 40000 /dev/zero | tr "\\0" a)\"}")" == 200 ]]'
 echo "- one more step" >>"$T/runs/PAGE/PLAN.md"
 check "... and only the PLAN.md you saw: one changed since is refused" \
   '[[ "$(act /run/PAGE/approve "{\"gate\":\"plan\",\"key\":\"PAGE\",\"hash\":\"$HASH\"}")" == 409 ]] && grep -q "changed since" "$T/body" && [[ ! -e $T/runs/PAGE/approved/plan ]]'
@@ -526,6 +540,9 @@ check "a run moved from a terminal shows as busy in the page, with no Run button
   'grep -q "is moving" "$T/body" && ! grep -q "data-action=\"run\"" "$T/body"'
 check "... and Run from the page is refused, saying who holds it" \
   '[[ "$(act /run/PAGE2/run "{}")" == 409 ]] && grep -q "PAGE2 is busy" "$T/body"'
+NHASH="$(shasum "$T/runs/PAGE2/NOTES.md" | cut -d" " -f1)"
+check "... and so is saving a document, while something moves the run" \
+  '[[ "$(act /run/PAGE2/save "{\"file\":\"NOTES.md\",\"hash\":\"$NHASH\",\"text\":\"mine\"}")" == 409 ]] && grep -q "PAGE2 is busy" "$T/body" && ! grep -q "^mine" "$T/runs/PAGE2/NOTES.md"'
 kill "$HOLDER"; wait "$HOLDER" 2>/dev/null || true
 for _ in 1 2 3 4; do act /pair "{\"code\":\"AAAA-AAAA\"}" >/dev/null; done
 check "five wrong codes lock pairing, even for the right code" '[[ "$(act /pair "{\"code\":\"$CODE\"}")" == 403 ]] && grep -q "too many wrong codes" "$T/body"'
