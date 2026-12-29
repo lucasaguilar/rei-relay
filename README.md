@@ -65,8 +65,16 @@ agent that writes nothing leaves no file behind, so an empty answer can't pass a
 | implement | the plan is approved, and neither `TASK.md` nor `PLAN.md` changed after the approval | the agent exited 0: whether the code is right is for the next three steps |
 | verify | — | the run's verify command exits 0 in the worktree (`--verify`, `RELAY_VERIFY`, or for a Node project `npx tsc --noEmit && npm test`) |
 | scope | `PLAN.md` exists | something changed, and every changed file (from git, untracked ones too) is listed in the plan |
-| audit | verify and scope passed **after the last implement or fix**, and their last run passed; the auditor isn't the agent that wrote the code (unless the workflow allows it, as `local` does); the diff is under `RELAY_DIFF_MAX_CHARS` | `AUDIT.md`'s `VERDICT:` line is exactly `pass` |
+| audit | verify and scope passed **after the last implement, fix or change by hand**, and their last run passed; the auditor isn't the agent that wrote the code (unless the workflow allows it, as `local` does); the diff is under `RELAY_DIFF_MAX_CHARS` | `AUDIT.md`'s `VERDICT:` line is exactly `pass` |
 | fix | the last audit said `VERDICT: changes`, and no fix ran before: one round, then you | the agent exited 0, and then verify, scope and audit all run again |
+
+**The checks vouch for the exact code they saw.** verify and scope record a fingerprint of the
+change in the worktree (`CHECKED_TREE` in `meta`: a hash of the full diff from the base, new files
+included, as the auditor reads it). Before every step, and at each turn of `run`, rei-relay compares
+it with the code now. If they differ and no implement or fix made the difference, someone edited
+the worktree by hand: rei-relay records `change` in `steps.tsv`, which voids verify, scope and the
+audit as a fix would, and `run` checks the code again, even on a run that was done. A run's page
+says so while it is pending: what you'd commit is not what was verified.
 
 What these checks don't do is judge the work. Whether the criteria capture the ticket, whether
 the plan is a good one, and whether the code meets each criterion are still a model's opinion,
