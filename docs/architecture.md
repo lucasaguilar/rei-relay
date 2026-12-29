@@ -134,6 +134,7 @@ The same idea, with file times instead of history, covers approvals: a PLAN.md e
 | Use another agent | Usually nothing in code: a custom agent in the user config (`RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT`). A new built-in agent goes in `adapters/agents.ts`: how it is called (`invocation`), and what a new worktree needs for it and which of its folders aren't the change (`prepareWorktree`, as REI's `.rei/`) |
 | Change when a step may run | `domain/gates.ts`, with a test in `gates.test.ts` |
 | Change what runs next | `domain/next-step.ts`, with a test in `next-step.test.ts` |
+| Change which test changes are flagged | `domain/test-changes.ts`: the patterns, read from the diff (a focused test fails verify, the rest are notes for the auditor), with a test for each in `test-changes.test.ts` |
 | Change the check of new tests | `domain/test-files.ts` says which files are tests; `app/new-tests.ts` runs verify on the base's code with and without them; `adapters/aside.ts` sets the change aside and puts it back, in an order that survives being killed |
 | Change what counts as a code change | `domain/history.ts` `CODE_CHANGES` (implement, fix, and change: rei-relay's record of a hand edit). `app/tree.ts` fingerprints the code verify and scope saw and notices when it differs |
 | Change what a step does | `app/steps.ts`. If it needs something new from the world, add it to a port first |

@@ -63,7 +63,7 @@ agent that writes nothing leaves no file behind, so an empty answer can't pass a
 | plan | the analysis passed (when the workflow has one) | `PLAN.md` lists at least one file, in backticks, under `## Files` |
 | *approve plan* | you are at a terminal and type the run's key | — |
 | implement | the plan is approved, and neither `TASK.md` nor `PLAN.md` changed after the approval | the agent exited 0: whether the code is right is for the next three steps |
-| verify | — | the run's verify command exits 0 in the worktree (`--verify`, `RELAY_VERIFY`, or for a Node project `npx tsc --noEmit && npm test`), and **the change's new tests fail without it** (below) |
+| verify | — | the run's verify command exits 0 in the worktree (`--verify`, `RELAY_VERIFY`, or for a Node project `npx tsc --noEmit && npm test`), **the change's new tests fail without it**, and no test is focused with `.only` (below) |
 | scope | `PLAN.md` exists | something changed, and every changed file (from git, untracked ones too) is listed in the plan |
 | audit | verify and scope passed **after the last implement, fix or change by hand**, and their last run passed; the auditor isn't the agent that wrote the code (unless the workflow allows it, as `local` does); the diff is under `RELAY_DIFF_MAX_CHARS` | `AUDIT.md`'s `VERDICT:` line is exactly `pass` |
 | fix | the last audit said `VERDICT: changes`, and no fix ran before: one round, then you | the agent exited 0, and then verify, scope and audit all run again |
@@ -80,6 +80,16 @@ must be the one verify saw. The two runs' output stays in `verify-base.log` and
 change with no tests at all. A check killed in the middle leaves the base's code in the worktree;
 the next command puts the change back before anything reads it. `RELAY_CHECK_NEW_TESTS=0` turns
 the check off.
+
+**Changes that make tests pass without testing more are found.** verify reads the change's diff,
+by pattern, with no model. A test focused with `.only` (`it.only`, `describe.only`, `fit`...) fails
+verify: the other tests didn't run, and it is never meant to be committed. The rest may be right,
+since a task can ask to drop a flaky test, so verify passes and lists them for the auditor, who
+must weigh each one against the task: a test skipped (`.skip`, `.todo`, `xit`, `@pytest.mark.skip`,
+`t.Skip`, `@Disabled`), a test file deleted, fewer test cases than before, and changes to what
+decides which tests verify runs (the runner's config, `tsconfig`, `conftest.py`, and in
+`package.json` the scripts and test runners). Only a marker that begins its line counts: one in a
+string or a comment, as in a linter's own tests, focuses nothing.
 
 **The checks vouch for the exact code they saw.** verify and scope record a fingerprint of the
 change in the worktree (`CHECKED_TREE` in `meta`: a hash of the full diff from the base, new files
