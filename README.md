@@ -63,10 +63,23 @@ agent that writes nothing leaves no file behind, so an empty answer can't pass a
 | plan | the analysis passed (when the workflow has one) | `PLAN.md` lists at least one file, in backticks, under `## Files` |
 | *approve plan* | you are at a terminal and type the run's key | — |
 | implement | the plan is approved, and neither `TASK.md` nor `PLAN.md` changed after the approval | the agent exited 0: whether the code is right is for the next three steps |
-| verify | — | the run's verify command exits 0 in the worktree (`--verify`, `RELAY_VERIFY`, or for a Node project `npx tsc --noEmit && npm test`) |
+| verify | — | the run's verify command exits 0 in the worktree (`--verify`, `RELAY_VERIFY`, or for a Node project `npx tsc --noEmit && npm test`), and **the change's new tests fail without it** (below) |
 | scope | `PLAN.md` exists | something changed, and every changed file (from git, untracked ones too) is listed in the plan |
 | audit | verify and scope passed **after the last implement, fix or change by hand**, and their last run passed; the auditor isn't the agent that wrote the code (unless the workflow allows it, as `local` does); the diff is under `RELAY_DIFF_MAX_CHARS` | `AUDIT.md`'s `VERDICT:` line is exactly `pass` |
 | fix | the last audit said `VERDICT: changes`, and no fix ran before: one round, then you | the agent exited 0, and then verify, scope and audit all run again |
+
+**New tests must fail without the change.** A test that passes on the base's code tests nothing
+the change did. Once verify passed, if the change touched test files (by name: `*.test.*`,
+`*.spec.*`, `tests/`, `test/`, `__tests__/`, `spec/`, `test_*.py`, `*_test.go`...) and code too,
+rei-relay sets the code aside in the worktree, keeping the tests, and runs the same verify command
+on the base's code twice. Without the new tests it must pass: if the base fails on its own, the
+tests are unproven, and the auditor is told. With them it must **fail**: if it passes, verify
+fails, because the tests don't test the change. Then the change is put back, and its fingerprint
+must be the one verify saw. The two runs' output stays in `verify-base.log` and
+`verify-new-tests.log`, and the result goes to the auditor in `verify-summary.txt`, as does a
+change with no tests at all. A check killed in the middle leaves the base's code in the worktree;
+the next command puts the change back before anything reads it. `RELAY_CHECK_NEW_TESTS=0` turns
+the check off.
 
 **The checks vouch for the exact code they saw.** verify and scope record a fingerprint of the
 change in the worktree (`CHECKED_TREE` in `meta`: a hash of the full diff from the base, new files
@@ -420,6 +433,7 @@ None are needed. Each setting has one owner, so no file ever overrides another:
 | `RELAY_AGENT_<STEP>` | see above | user | which agent does that step |
 | `RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT` | | user | a custom agent's commands |
 | `RELAY_ALLOW_SELF_AUDIT` | | user | `1` lets an agent audit its own work |
+| `RELAY_CHECK_NEW_TESTS` | `1` | user | `0` turns off the check that new tests fail without the change |
 | `RELAY_NOTIFY` | `auto` | user | `auto`, `off`, or a command: see Notifications |
 | `RELAY_REPOS` | | user | repos `serve`'s New run may start in, besides those your runs use: `~/www/rei:~/www/other` |
 | `RELAY_VERIFY` | detected | project | the verify command (`npx tsc --noEmit && npm test` for TypeScript) |
