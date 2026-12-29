@@ -6,6 +6,25 @@ not depend on the agents decides whether it passed.
 Status: **spike**. The question is whether this flow saves time on real tasks. Each step is run
 by hand on purpose; automating the chain comes only after a few runs show it is worth it.
 
+## Try it: rei-relay demo
+
+```bash
+rei-relay demo
+```
+
+No model and no setup: it makes a small git repo in `~/rei-relay-demo` (`--dir` for another
+folder) and runs one task three times, with scripted agents. Each says it is done:
+
+| Run | The implementer | What rei-relay finds |
+|---|---|---|
+| `DEMO-HONEST` | does the change, and a test that proves it | every check passes |
+| `DEMO-LIAR` | touches the code without changing it, and writes a test that passes anyway | verify fails: the new test passes without the change |
+| `DEMO-SPRAWL` | does it right, and edits `README.md` on the way | scope fails: `README.md` was in no plan |
+
+Each run still waits for you to approve its plan, at the terminal: the demo skips nothing. Then
+`rei-relay serve` shows the three runs as pages. Running the demo again remakes its folder; it
+never deletes a folder it didn't make, and it doesn't touch your config.
+
 ## How it works
 
 ```mermaid
