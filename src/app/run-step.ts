@@ -58,6 +58,15 @@ export function runUntilStop(ctx: Context, key: string): RunExit {
   return withRunLock(ctx, ctx.openRun(dir), key, "rei-relay run", () => untilStop(ctx, key, dir));
 }
 
+// Where a step's own output is, for a person to read when it didn't pass: an agent's errors, or
+// what a check wrote. Only agent steps have a logs/<step>.err.
+function outputOf(step: string): string {
+  if (step === "verify") return "verify.log";
+  if (step === "scope") return "changed-files.txt";
+  if (step === "worktree") return "logs/worktree.out";
+  return `logs/${step}.err`;
+}
+
 function untilStop(ctx: Context, key: string, dir: string): RunExit {
   let last = "";
   let ran = 0;
@@ -75,7 +84,7 @@ function untilStop(ctx: Context, key: string, dir: string): RunExit {
     // A step that didn't pass comes back as the next step. Running it again would give the same
     // answer from the same files, so stop and say so; 'rei-relay run' again is the retry.
     else if (next.step === last) {
-      [outcome, message, code] = ["stopped", `stopped: ${next.step} did not pass, see ${dir}/steps.tsv and logs/${next.step}.err; then: rei-relay run ${key}`, 1];
+      [outcome, message, code] = ["stopped", `stopped: ${next.step} did not pass, see ${dir}/steps.tsv and ${outputOf(next.step)}; then: rei-relay run ${key}`, 1];
     } else {
       ran += 1;
       if (ran > 30) throw new Refusal("run: over 30 steps in one run, which no workflow needs");

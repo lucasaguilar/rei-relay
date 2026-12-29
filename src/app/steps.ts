@@ -176,7 +176,7 @@ function scope(ctx: Context, run: RunStore): StepResult {
   recordChecked(ctx, run);
   if (changed.length === 0) return fail("nothing changed");
   const extra = outsidePlan(changed, planFiles(text(run, "PLAN.md")));
-  return extra.length === 0 ? pass(`${changed.length} files, all in the plan`) : fail(`outside the plan: ${extra.join(" ")} `);
+  return extra.length === 0 ? pass(`${changed.length} files, all in the plan`) : fail(`outside the plan: ${extra.join(" ")}`);
 }
 
 function audit(ctx: Context, run: RunStore): StepResult {
