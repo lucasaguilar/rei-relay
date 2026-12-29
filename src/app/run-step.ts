@@ -8,6 +8,7 @@ import type { Outcome } from "../ports/index.js";
 import type { RunStore } from "../ports/index.js";
 import { Refusal, setting, type Context } from "./context.js";
 import { withRunLock } from "./run-lock.js";
+import { putBackAside } from "./new-tests.js";
 import { noticeOutsideChange } from "./tree.js";
 import { STEPS } from "./steps.js";
 
@@ -27,6 +28,8 @@ export function runStep(ctx: Context, key: string, step: string): boolean {
 // The step itself, for a caller that already holds the run.
 function stepHeld(ctx: Context, run: RunStore, step: string): boolean {
   if (!isStepName(step)) throw new Refusal(`step: unknown step '${step}'`);
+  // First of all: a change a killed check set aside goes back before anything reads the code.
+  putBackAside(ctx, run);
   // Before the gate, so that code edited by hand since the last check voids it now.
   if (step !== "implement" && step !== "fix") noticeOutsideChange(ctx, run);
   const why = refusal(step, run.snapshot(), { allowSelfAudit: setting(ctx, "RELAY_ALLOW_SELF_AUDIT") === "1" });
@@ -57,6 +60,7 @@ function untilStop(ctx: Context, key: string, dir: string): RunExit {
   let code: RunExit;
   for (;;) {
     // Each lap, before deciding: a run that looks done may hold code nobody checked.
+    putBackAside(ctx, ctx.openRun(dir));
     noticeOutsideChange(ctx, ctx.openRun(dir));
     const next = nextStep(ctx.openRun(dir).snapshot());
     if (next.kind === "wait") [outcome, message, code] = ["waiting", `waiting for you: ${next.message}`, 2];

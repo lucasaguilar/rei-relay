@@ -43,6 +43,11 @@ export interface Vcs {
   /** Tracked and untracked files changed since <base>, but none under the <ignored> folders. */
   changedFiles(worktree: string, base: string, ignored: readonly string[]): string[];
   fullDiff(worktree: string, base: string, ignored: readonly string[]): string;
+  /** Copies <files> out of <worktree> into <dir>, then puts each as it was at <base>, or removes it. */
+  setAside(worktree: string, base: string, files: readonly string[], dir: string): void;
+  /** Puts <files> (all, by default) back as the change had them; safe to do twice. */
+  putBack(worktree: string, dir: string, files?: readonly string[]): void;
+  discardAside(dir: string): void;
 }
 
 export interface AgentCall {

@@ -11,6 +11,7 @@ import { diffTooBig } from "../domain/gates.js";
 import type { StepName } from "../domain/workflow.js";
 import { inWorkflow } from "../domain/workflow.js";
 import type { RunStore } from "../ports/index.js";
+import { checkNewTests } from "./new-tests.js";
 import { recordChecked } from "./tree.js";
 import { Refusal, setting, type Context } from "./context.js";
 import { DEFAULT_DIFF_MAX_CHARS } from "./new-run.js";
@@ -148,8 +149,13 @@ function verify(ctx: Context, run: RunStore): StepResult {
   // where test runners print their totals.
   const log = text(run, "verify.log").replace(/\n$/, "");
   const tail = log ? `${log.split("\n").slice(-25).join("\n")}\n` : "";
-  run.write("verify-summary.txt", `Command: ${command}\nResult: exit ${code}\nLast lines of its output:\n${tail}`);
-  return code === 0 ? pass() : fail(`'${command}' exited ${code}, see verify.log`);
+  const summary = `Command: ${command}\nResult: exit ${code}\nLast lines of its output:\n${tail}`;
+  run.write("verify-summary.txt", summary);
+  if (code !== 0) return fail(`'${command}' exited ${code}, see verify.log`);
+  const tests = checkNewTests(ctx, run, command, wt);
+  run.write("verify-summary.txt", `${summary}${tests.summary}\n`);
+  if (!tests.ok) return fail(tests.detail ?? tests.summary);
+  return pass(tests.detail);
 }
 
 function scope(ctx: Context, run: RunStore): StepResult {

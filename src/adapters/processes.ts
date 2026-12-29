@@ -7,6 +7,7 @@ import { dirname } from "node:path";
 import { spawn, spawnSync, type StdioOptions } from "node:child_process";
 import { notTheChange } from "../domain/agent-output.js";
 import type { Shell, Vcs } from "../ports/index.js";
+import { discardAside, putBack, setAside } from "./aside.js";
 
 /** Runs with stdout and stderr both going to <log>, as `>log 2>&1` does. */
 function toLog(program: string, args: readonly string[], cwd: string, log: string): number {
@@ -68,6 +69,9 @@ export const gitCli: Vcs = {
   addWorktree: (repo, args, log) => toLog("git", ["-C", repo, "worktree", "add", ...args], repo, log) === 0,
   head: (dir) => git(dir, "rev-parse", "HEAD").stdout.trim(),
   mergeBase: (repo, a, b) => git(repo, "merge-base", a, b).stdout.trim(),
+  setAside,
+  putBack,
+  discardAside,
 
   changedFiles(worktree, base, ignored) {
     const tracked = lines(git(worktree, "diff", "--name-only", base).stdout);

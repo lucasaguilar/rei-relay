@@ -206,6 +206,75 @@ check "... and run on a run that was done checks it again, rather than saying do
   '[[ "$(tail -n +$((BEFORE + 1)) "$T/runs/TREE/steps.tsv" | cut -f2 | tr "\n" " ")" == "change verify scope audit " ]]'
 rm "$T/state/audit-pass"
 
+echo "# new tests must fail without the change"
+# Runs every *.test.sh there is: none is a pass, as a project with no tests yet.
+LOOP='for f in *.test.sh; do [ -e "$f" ] || continue; bash "$f" || exit 1; done'
+# A run implemented by the fake agent (a.txt), plus the test <body> written next to it.
+red_run() {
+  local key="$1" body="$2" verify="${3:-$LOOP}" repo="${4:-$T/repo}"
+  "$RELAY" new "$key" --repo "$repo" --text "add a.txt" --verify "$verify" >/dev/null
+  for s in intake worktree analyze plan; do "$RELAY" step "$key" "$s" >/dev/null; done
+  approve "$key" plan >/dev/null
+  "$RELAY" step "$key" implement >/dev/null
+  WT_R="$(sed -n 's/^WORKTREE=//p' "$T/runs/$key/meta")"
+  if [[ -n $body ]]; then printf '%s\n' "$body" >"$WT_R/a.test.sh"; fi
+}
+sums() { (cd "$WT_R" && shasum a.txt a.test.sh 2>/dev/null); }
+
+red_run REDOK '[ -s a.txt ]'
+SUMS="$(sums)"
+expect_pass "a new test that fails without the change: verify passes" REDOK verify
+check "... saying so, to you and to the auditor" \
+  'grep -q "new tests fail without the change" "$T/out" && grep -q "New tests (a.test.sh): they fail without the change" "$T/runs/REDOK/verify-summary.txt"'
+check "... with what each run printed, kept" '[[ -f $T/runs/REDOK/verify-base.log && -f $T/runs/REDOK/verify-new-tests.log ]]'
+check "... and the worktree just as it was" '[[ "$(sums)" == "$SUMS" ]] && ! [[ -e $T/runs/REDOK/aside ]]'
+expect_ran "... so the next check finds no change by hand" REDOK scope
+check "... (none recorded)" '! cut -f2 "$T/runs/REDOK/steps.tsv" | grep -qx change'
+
+# A file the base already had goes back to the base's version, not away: here the base passes
+# only because a.txt is there, as it was.
+git -C "$T" init -q redrepo && echo old >"$T/redrepo/a.txt"
+git -C "$T/redrepo" add a.txt && git -C "$T/redrepo" -c user.email=t@t -c user.name=t commit -q -m "a.txt"
+red_run REDMOD 'grep -q "[0-9]" a.txt' "test -f a.txt && $LOOP" "$T/redrepo"
+SUMS="$(sums)"
+"$RELAY" step REDMOD verify >"$T/out" 2>&1 || true
+check "a changed file is checked as the base had it" \
+  'grep -q "new tests fail without the change" "$T/out" && [[ "$(sums)" == "$SUMS" ]]'
+
+red_run REDVAIN 'true'
+"$RELAY" step REDVAIN verify >"$T/out" 2>&1 || true
+check "a new test that passes without the change fails verify: it tests nothing new" \
+  '[[ "$(tail -1 "$T/runs/REDVAIN/steps.tsv" | cut -f3)" == fail ]] && grep -q "the new tests pass without the change" "$T/out"'
+
+red_run REDNONE ''
+expect_pass "a change with no tests passes verify" REDNONE verify
+check "... and the auditor is told there are none" 'grep -q "No test files changed" "$T/runs/REDNONE/verify-summary.txt"'
+
+red_run REDBASE '[ -s a.txt ]' "test -f a.txt && $LOOP"
+expect_pass "a base that fails verify on its own proves nothing: verify passes" REDBASE verify
+check "... and says the new tests are unproven" 'grep -q "the base fails verify on its own" "$T/runs/REDBASE/verify-summary.txt"'
+
+red_run REDDIRTY '[ -s a.txt ]' "[ -e a.txt ] || echo x >left-behind.txt; $LOOP"
+"$RELAY" step REDDIRTY verify >"$T/out" 2>&1 || true
+check "a check that leaves the worktree different fails verify, and keeps the change" \
+  '[[ "$(tail -1 "$T/runs/REDDIRTY/steps.tsv" | cut -f3)" == fail ]] && grep -q "worktree differs" "$T/out" && [[ -e $T/runs/REDDIRTY/aside/kept/a.txt ]]'
+
+red_run REDOFF 'true'
+RELAY_CHECK_NEW_TESTS=0 "$RELAY" step REDOFF verify >/dev/null 2>&1 || true
+check "RELAY_CHECK_NEW_TESTS=0 turns the check off" '[[ "$(tail -1 "$T/runs/REDOFF/steps.tsv" | cut -f3)" == pass ]]'
+
+# Killed in the middle, the worktree holds the base's code: the next command puts the change back.
+red_run REDKILL '[ -s a.txt ]' "[ -e a.txt ] || sleep 8; $LOOP"
+SUMS="$(sums)"
+"$RELAY" step REDKILL verify >/dev/null 2>&1 &
+KPID=$!
+for _ in $(seq 50); do [[ -e $T/runs/REDKILL/aside && ! -e $WT_R/a.txt ]] && break; sleep 0.1; done
+kill -9 "$KPID" 2>/dev/null || true; wait "$KPID" 2>/dev/null || true
+check "killed mid-check, the change is set aside" '! [[ -e $WT_R/a.txt ]] && [[ -e $T/runs/REDKILL/aside ]]'
+"$RELAY" step REDKILL scope >"$T/out" 2>&1 || true
+check "... and the next step puts it back first, as it was" \
+  '[[ "$(sums)" == "$SUMS" ]] && ! [[ -e $T/runs/REDKILL/aside ]] && grep -q "put back" "$T/out" && ! cut -f2 "$T/runs/REDKILL/steps.tsv" | grep -qx change'
+
 echo "# report: one HTML page per run, and an index"
 echo '<script>alert(1)</script>' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >"$T/out" 2>&1 || true
