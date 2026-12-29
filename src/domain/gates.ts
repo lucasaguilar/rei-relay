@@ -3,7 +3,7 @@
 
 import { selfAuditProblem } from "./agents.js";
 import { auditAskedChanges, taskReady } from "./agent-output.js";
-import { lastResult, passedSince } from "./history.js";
+import { CODE_CHANGES, lastResult, passedSince } from "./history.js";
 import { exists, hasContent, newer, type RunFile, type RunSnapshot } from "./snapshot.js";
 import { inWorkflow, stepsOf, type StepName } from "./workflow.js";
 
@@ -21,7 +21,7 @@ export function refusal(step: StepName, s: RunSnapshot, options: GateOptions): s
   if (!inWorkflow(meta, step)) {
     return `${step} is not a step of the ${meta.get("WORKFLOW") ?? ""} workflow: ${stepsOf(meta).join(" ")}`;
   }
-  const codeChanges = ["implement", "fix"];
+  const codeChanges = CODE_CHANGES;
   // Whether the folder is still there is the adapter's to check; the run must at least have one.
   if (step !== "intake" && step !== "worktree" && !meta.get("WORKTREE")) {
     return "no worktree yet: run 'rei-relay step <KEY> worktree'";

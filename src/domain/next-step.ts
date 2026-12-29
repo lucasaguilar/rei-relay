@@ -3,7 +3,7 @@
 // adds nothing here.
 
 import { auditAskedChanges, taskReady } from "./agent-output.js";
-import { lastResult, passedSince, ranSince } from "./history.js";
+import { CODE_CHANGES, lastResult, passedSince, ranSince } from "./history.js";
 import { exists, newer, planApproved, type RunSnapshot } from "./snapshot.js";
 import { inWorkflow, type StepName } from "./workflow.js";
 
@@ -42,10 +42,10 @@ export function nextStep(s: RunSnapshot): Next {
     if (!planApproved(s)) return { kind: "wait", reason: "plan", message: `review PLAN.md, then: rei-relay approve ${key} plan` };
   }
   if (inWorkflow(meta, "implement") && !passedSince(steps, "implement", ["approve-plan"])) return step("implement");
-  if (!passedSince(steps, "verify", ["implement", "fix"])) return step("verify");
-  if (inWorkflow(meta, "scope") && !passedSince(steps, "scope", ["implement", "fix"])) return step("scope");
+  if (!passedSince(steps, "verify", CODE_CHANGES)) return step("verify");
+  if (inWorkflow(meta, "scope") && !passedSince(steps, "scope", CODE_CHANGES)) return step("scope");
 
-  const checks = ["implement", "fix", "verify", "scope"];
+  const checks = [...CODE_CHANGES, "verify", "scope"];
   if (passedSince(steps, "audit", checks)) {
     return {
       kind: "done",

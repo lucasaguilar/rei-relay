@@ -137,3 +137,11 @@ describe("nextStep: from the approval to the end", () => {
     expect(done).toEqual({ kind: "done", message: "the audit passed: the branch is ready for your review" });
   });
 });
+
+describe("nextStep: code that changed outside rei-relay", () => {
+  it("checks it again, as after a fix: a change event voids verify, scope and the audit", () => {
+    const s = planned(["implement pass", "verify pass", "scope pass", "audit pass", "change pass"]);
+    expect(stepOf(nextStep(s))).toBe("verify");
+  });
+});
+

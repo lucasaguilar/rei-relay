@@ -4,6 +4,13 @@
 
 import type { StepRecord } from "./run-files.js";
 
+/**
+ * What changes the code a check vouches for: the agents' implement and fix, and "change", the
+ * record rei-relay writes when it finds the code different from what the last check saw (a file
+ * edited by hand in the worktree). After any of them, verify, scope and the audit count for nothing.
+ */
+export const CODE_CHANGES: readonly string[] = ["implement", "fix", "change"];
+
 /** The result of the step's last run, or undefined when it never ran. */
 export function lastResult(steps: readonly StepRecord[], step: string): string | undefined {
   let result: string | undefined;
