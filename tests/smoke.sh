@@ -708,6 +708,7 @@ check "... and the version you were shown" '[[ "$(save PLAN.md 0000 "x")" == 409
 check "a paired browser saves PLAN.md, recorded as yours" \
   '[[ "$(save PLAN.md "$PHASH" "## Files\\n- \`a.txt\`\\n\\nedited by hand\\n")" == 200 ]] && grep -q "edited by hand" "$T/runs/PAGE/PLAN.md" && tail -1 "$T/runs/PAGE/steps.tsv" | grep -q "edit-plan.*pass.*paired browser"'
 check "... and the run still waits for you to approve it" '! [[ -e $T/runs/PAGE/approved/plan ]] && get -b "$JAR" "$URL/run/PAGE" >/dev/null && grep -q "data-action=\"approve\"" "$T/body"'
+check "... where the run key is typed in the page, not in a browser dialog" 'grep -q "id=\"approve-key\"" "$T/body"'
 check "a long ticket fits in a POST (up to what New run takes)" \
   '[[ "$(act /new "{\"key\":\"LONG\",\"folder\":\"$T/repo\",\"action\":\"do\",\"workflow\":\"quick\",\"text\":\"$(head -c 40000 /dev/zero | tr "\\0" a)\"}")" == 200 ]]'
 echo "- one more step" >>"$T/runs/PAGE/PLAN.md"

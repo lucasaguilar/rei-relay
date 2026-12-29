@@ -61,6 +61,7 @@ const en = {
     edit: "Edit",
     save: "Save",
     cancel: "Cancel",
+    approveKey: "the run key",
     approveNote: (file: string) => `Read ${file} below first. You'll type the run key to approve this exact version.`,
   },
   newRun: {
@@ -93,6 +94,24 @@ const en = {
     workflowLabel: "workflow (to do it)",
     note: "The request is saved as the run's SOURCE.md; then Run, from its page.",
   },
+  help: {
+    title: "What to do",
+    task: [
+      "TASK.md is the contract: every step after this is checked against its acceptance criteria.",
+      "Make each criterion checkable: a file, a command, a behaviour someone can see. Fix, add or remove criteria as needed.",
+      "Settle each open question and delete it: something that must hold becomes a criterion; something not to do goes under Out of scope; a fact goes in the description.",
+      "Save. Then, to go on: approve the task below, or set STATUS: ready in TASK.md and save, and run the next steps.",
+    ],
+    plan: [
+      "Check that the plan's files are the ones you expect: the change is held to that list.",
+      "If something is off, edit PLAN.md and save; then approve the plan.",
+    ],
+    answer: [
+      "The analysis left questions in ANALYSIS.md. Answer them in TASK.md: as a criterion, under Out of scope, or in the description.",
+      "Save, then run the next steps.",
+    ],
+  },
+  running: (step: string) => `Running now: ${step}. The page follows it.`,
   why: "why, from",
   wholeLog: "the whole log",
   logs: "Logs",
@@ -179,6 +198,7 @@ const es: typeof en = {
     edit: "Editar",
     save: "Guardar",
     cancel: "Cancelar",
+    approveKey: "la clave de la corrida",
     approveNote: (file: string) => `Primero leé ${file} más abajo. Vas a escribir la clave de la corrida para aprobar esta versión exacta.`,
   },
   newRun: {
@@ -211,6 +231,24 @@ const es: typeof en = {
     workflowLabel: "workflow (al hacerlo)",
     note: "El pedido queda como el SOURCE.md de la corrida; después, Correr, desde su página.",
   },
+  help: {
+    title: "Qué hacer",
+    task: [
+      "TASK.md es el contrato: todo lo que sigue se chequea contra sus criterios de aceptación.",
+      "Que cada criterio se pueda comprobar: un archivo, un comando, un comportamiento que se vea. Corregí, sumá o sacá los que hagan falta.",
+      "Resolvé cada pregunta abierta y borrala: lo que se tiene que cumplir pasa a criterio; lo que no se hace, a Out of scope; un dato, a la descripción.",
+      "Guardá. Después, para seguir: aprobá la tarea acá abajo, o poné STATUS: ready en TASK.md, guardá y corré los próximos pasos.",
+    ],
+    plan: [
+      "Fijate que los archivos del plan sean los que esperás: el cambio se chequea contra esa lista.",
+      "Si algo no va, editá PLAN.md y guardá; después aprobá el plan.",
+    ],
+    answer: [
+      "El análisis dejó preguntas en ANALYSIS.md. Respondelas en TASK.md: como criterio, en Out of scope o en la descripción.",
+      "Guardá, y después corré los próximos pasos.",
+    ],
+  },
+  running: (step: string) => `Corriendo ahora: ${step}. La página lo va siguiendo.`,
   why: "por qué, según",
   wholeLog: "ver el log completo",
   logs: "Logs",

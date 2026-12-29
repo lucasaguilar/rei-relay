@@ -72,11 +72,17 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .st-stale{opacity:.8;border-style:dashed}.st-stale .mark{color:var(--warn)}
 .st-pending,.st-skipped{opacity:.45}
 .controls{margin-top:14px;padding:14px 18px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--panel)}
-.controls p{margin:8px 0 0;font-size:13px}.controls .msg{margin-top:8px;font:13px var(--mono);color:var(--warn)}
+.controls p{margin:8px 0 0;font-size:13px}.controls .msg{margin-top:8px;font:13px var(--mono);color:var(--err)}
+.controls .msg:not(:empty){padding:8px 10px;border:1px solid var(--err);border-radius:8px;background:var(--well)}
+button.busy{cursor:progress;opacity:.75}button.busy::after{content:"";display:inline-block;width:10px;height:10px;margin-left:8px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.running{display:flex;gap:10px;align-items:center;margin:10px 0;padding:10px 14px;border:1px solid var(--cyan);border-radius:var(--radius);color:var(--cyan);font-weight:600}
+.spin{flex:none;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 .controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
 .controls button:disabled{opacity:.5;cursor:wait}
 .controls button.secondary{color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);margin-left:6px}
 .nr-step{padding:10px 0;border-bottom:1px solid var(--line-2)}.nr-step>b{display:block;margin-bottom:8px;font:600 14px var(--sans)}
+[hidden]{display:none!important}
 .why{margin:8px 0}.why pre{margin:6px 0;border-color:var(--err)}.logs a.pick{display:inline-block;font:12px var(--mono);margin:4px 4px 0 0;padding:4px 8px;border:1px solid var(--line-2);border-radius:6px}pre.log{white-space:pre-wrap;word-break:break-word}
 .nr-recent{margin-top:8px}.nr-recent button.pick,#nr-browser button{font:12px var(--mono);color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;padding:4px 8px;margin:4px 4px 0 0}
 #nr-browser{margin-top:8px;max-height:260px;overflow:auto;padding:6px;border:1px solid var(--line-2);border-radius:8px;background:var(--well)}#nr-browser button.git{border-color:var(--accent)}

@@ -95,6 +95,11 @@ export const PAGE_JS = `(() => {
     const path = "/run/" + encodeURIComponent(key);
     let result;
     const val = (id) => box.querySelector("#" + id).value;
+    // While serve answers, the button says so: disabled, with a spinner, the last message gone.
+    const send = async (url, body) => {
+      button.disabled = true; button.classList.add("busy"); if (msg) msg.textContent = "";
+      try { return await post(url, body); } finally { button.classList.remove("busy"); button.disabled = false; }
+    };
     if (["edit", "cancel", "save"].includes(button.dataset.action)) {
       const raw = box.querySelector(".raw"), show = (name, on) => { box.querySelector("[data-action=" + name + "]").hidden = !on; };
       if (button.dataset.action !== "save") {
@@ -104,12 +109,12 @@ export const PAGE_JS = `(() => {
         if (editing) raw.focus();
         return;
       }
-      result = await post(path + "/save", { file: box.dataset.file, hash: box.dataset.hash, text: raw.value });
+      result = await send(path + "/save", { file: box.dataset.file, hash: box.dataset.hash, text: raw.value });
       if (result[0]) { raw.hidden = true; location.reload(); return; }
     } else if (button.dataset.action === "choose") {
       // The window opens at serve, on this screen; the answer comes when the person has picked.
       button.disabled = true;
-      result = await post("/choose", {});
+      result = await send("/choose", {});
       button.disabled = false;
       if (result[0] && result[1]) await openFolder(result[1], false);
       if (result[0]) return;
@@ -122,18 +127,17 @@ export const PAGE_JS = `(() => {
       button.disabled = true;
       const fields = { text: val("nr-text"), key: val("nr-key"), folder: chosen ? chosen.path : val("nr-folder"),
         action: button.dataset.do, workflow: val("nr-workflow"), base: typedBase() };
-      result = await post("/new", fields);
+      result = await send("/new", fields);
       if (result[0]) { for (const e of box.querySelectorAll("input, textarea")) e.value = ""; location.href = "/run/" + encodeURIComponent(result[1]); return; }
     } else if (button.dataset.action === "pair") {
-      result = await post("/pair", { code: val("pair-code") });
+      result = await send("/pair", { code: val("pair-code") });
     } else if (button.dataset.action === "approve") {
       const gate = button.dataset.gate;
-      const typed = prompt("Type the run key (" + key + ") to approve the " + gate + ":");
-      if (typed === null) return;
-      result = await post(path + "/approve", { gate, key: typed, hash: button.dataset.hash });
+      // Typed in the page: a browser inside another app may never show its own dialogs.
+      result = await send(path + "/approve", { gate, key: val("approve-key").trim(), hash: button.dataset.hash });
     } else {
       button.disabled = true;
-      result = await post(path + "/run", {});
+      result = await send(path + "/run", {});
     }
     if (result[0]) location.reload();
     else { button.disabled = false; msg.textContent = result[1]; }

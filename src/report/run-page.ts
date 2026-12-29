@@ -52,6 +52,14 @@ function why(run: v.RunSource, t: Text, links: Links): string {
   return `<div class="why"><span class="mut">${esc(t.why)} <code>${esc(path)}</code></span><pre>${esc(tail)}</pre>${whole}</div>`;
 }
 
+// What to do at each wait, where the person is: open, since it is what they came to the page for.
+function help(run: v.RunSource, t: Text): string {
+  const reason = v.waitingFor(run.snapshot);
+  if (!reason) return "";
+  return `<details class="help" open><summary>${esc(t.help.title)}</summary><ul>` +
+    t.help[reason].map((l) => `<li>${esc(l)}</li>`).join("") + `</ul></details>`;
+}
+
 function logList(run: v.RunSource, t: Text, links: Links): string {
   if (!run.logs?.length) return "";
   const key = run.snapshot.meta.get("KEY") || basename(run.dir);
@@ -66,7 +74,13 @@ export function logPage(key: string, name: string, log: string, t: Text, links: 
   return page(t, `${name} · ${key} · rei-relay`, body);
 }
 
-function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): string {
+// Always on top while a step runs: a run waiting on a slow agent looks the same as a stuck one.
+function moving(run: v.RunSource, t: Text, startedHere: boolean): string {
+  if (!run.busy && !startedHere) return "";
+  return `<div class="running"><span class="spin"></span>${esc(t.running(v.movingStep(run.snapshot) ?? "…"))}</div>`;
+}
+
+function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, startedHere = false): string {
   const { meta } = run.snapshot;
   const m = (k: string) => meta.get(k) ?? "";
   const last = rs.at(-1);
@@ -80,7 +94,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): 
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
     whereLine(m("REPO"), run.where, t) +
-    `<div class="state ${cls}">${esc(state)}</div>` + why(run, t, links) +
+    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` + why(run, t, links) + help(run, t) +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
@@ -148,7 +162,9 @@ function controls(c: Controls, t: Text): string {
   }
   if (c.approve) {
     const { gate, hash } = c.approve;
-    return `<div class="controls" ${k}><button data-action="approve" data-gate="${esc(gate)}" data-hash="${esc(hash)}">` +
+    return `<div class="controls" ${k}><label for="approve-key">${esc(t.controls.approveKey)}</label>` +
+      `<input id="approve-key" autocomplete="off" placeholder="${esc(c.key)}"> ` +
+      `<button data-action="approve" data-gate="${esc(gate)}" data-hash="${esc(hash)}">` +
       `${esc(t.controls.approve(gate))}</button><p class="mut">${esc(t.controls.approveNote(GATE_FILE[gate] ?? ""))}</p>` +
       `<div class="msg"></div></div>`;
   }
@@ -196,7 +212,7 @@ export function runPage(run: v.RunSource, t: Text, links: Links, c?: Controls): 
   const rs = v.rows(run.snapshot);
   // The file waiting for your approval is open, so you read it where you approve it.
   const open = c?.approve ? GATE_FILE[c.approve.gate] : undefined;
-  const body = header(run, rs, t, links) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
+  const body = header(run, rs, t, links, c?.running) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
     stepsTable(rs, t) + evidence(run, t, open, c) + logList(run, t, links) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
   return page(t, `${run.snapshot.meta.get("KEY") ?? "run"} · rei-relay`, body);
 }

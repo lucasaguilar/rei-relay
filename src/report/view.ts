@@ -53,6 +53,18 @@ export const approvals = (rs: readonly Row[]): number => rs.filter((r) => r.step
 export const notPassedNow = (rs: readonly Row[]): number => rs.filter((r) => r.result !== "pass" && !r.supersededBy).length;
 
 /** The run's state in the words the person needs, with its colour: ok, warn or bad. */
+/** The step a moving run is on: the one it would run next. */
+export function movingStep(s: RunSnapshot): string | undefined {
+  const next = nextStep(s);
+  return next.kind === "step" ? next.step : undefined;
+}
+
+/** What the run waits on you for, if it does. */
+export function waitingFor(s: RunSnapshot): "task" | "plan" | "answer" | undefined {
+  const next = nextStep(s);
+  return next.kind === "wait" ? next.reason : undefined;
+}
+
 export function stateOf(s: RunSnapshot, t: Text): [string, string] {
   const next = nextStep(s);
   switch (next.kind) {

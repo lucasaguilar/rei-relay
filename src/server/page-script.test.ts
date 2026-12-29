@@ -42,3 +42,11 @@ describe("the new-run form block", () => {
     expect(leaked).toEqual([]);
   });
 });
+
+// A browser inside another app (Orca's pane, an editor's preview) may never show prompt(): it
+// returns null at once, and the Approve button did nothing at all. Everything is asked in the page.
+describe("the page script's dialogs", () => {
+  it("uses none of the browser's own", () => {
+    expect(PAGE_JS).not.toMatch(/\b(prompt|confirm|alert)\(/);
+  });
+});
