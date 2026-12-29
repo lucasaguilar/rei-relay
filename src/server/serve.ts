@@ -13,8 +13,8 @@ export interface ServeOptions {
   readonly lang: string;
 }
 
-/** A button's request is a few bytes of JSON: anything bigger is not from our page. */
-const MAX_BODY = 16 * 1024;
+/** The biggest a page sends is a document it edits or a pasted ticket: past this it isn't ours. */
+const MAX_BODY = 1024 * 1024;
 
 function readBody(req: IncomingMessage, done: (body: string | undefined) => void): void {
   if (req.method !== "POST") return done("");
