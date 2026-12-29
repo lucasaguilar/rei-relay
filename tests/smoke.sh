@@ -103,6 +103,7 @@ check "the auditor gets verify's result" '[[ -f $P ]] && grep -q "test -f a.txt"
 check "the auditor gets the implementer's report, marked unverified" \
   'grep -q "^done$" "$P" && grep -qi "not verified" "$P"'
 # Any auditor, not only REI (whose own role asks for it): the verdict line is what audit reads.
+check "the auditor is told how to mark each criterion, as the page reads it" 'grep -qx "    AC1: yes, .*" "$P"'
 check "the auditor is told the exact verdict line audit reads" \
   'grep -qx "    VERDICT: pass" "$P" && grep -qx "    VERDICT: changes" "$P"'
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { READY_TASK, REVIEW, run } from "../domain/__fixtures__/run.js";
 import { text } from "./text.js";
-import { approvals, rows, stateOf } from "./view.js";
+import { approvals, auditRows, rows, stateOf, verdict } from "./view.js";
 
 const en = text("en");
 const WT = { WORKTREE: "/wt" };
@@ -52,5 +52,29 @@ describe("rows", () => {
     const rs = rows(run({ meta: { AGENT_PLAN: "mock" }, history: ["plan fail", "approve-plan pass", "verify pass", "plan pass"] }));
     expect(rs.map((r) => r.actor)).toEqual(["mock", "you", "relay", "mock"]);
     expect(rs.map((r) => r.supersededBy !== undefined)).toEqual([true, false, false, false]);
+  });
+});
+
+// Each auditor writes its per-criterion results its own way: REI a table, Claude a table one day
+// and a list the next. The page must read them all, or it says "not in the audit" for a criterion
+// the auditor did judge.
+describe("auditRows", () => {
+  const met = (audit: string) => Object.fromEntries(Object.entries(auditRows(audit)).map(([n, r]) => [n, verdict(r.met, text("en"))[0]]));
+
+  it("reads REI's table", () => {
+    expect(met("| Criterion | Met | Evidence |\n|---|---|---|\n| AC1 | yes | a.test.ts |\n| AC2 | no | missing |")).toEqual({ 1: "ok", 2: "bad" });
+  });
+
+  it("reads a table that marks them with emoji", () => {
+    expect(met("| **AC1** prints it | ✅ | main.ts:72 |\n| **AC2** -v | ❌ | none |")).toEqual({ 1: "ok", 2: "bad" });
+  });
+
+  it("reads a list, the way Claude also writes them", () => {
+    const audit = "- **AC1 (met):** prints it. **Test:** x\n- **AC2 (not met):** no -v\n- **AC3 (partly met):** only from src\n- AC4: yes, help lists it";
+    expect(met(audit)).toEqual({ 1: "ok", 2: "bad", 3: "warn", 4: "ok" });
+  });
+
+  it("keeps what the auditor said as the evidence", () => {
+    expect(auditRows("- **AC1 (met):** prints it, see main.ts:72")[1]?.where).toBe("prints it, see main.ts:72");
   });
 });

@@ -74,14 +74,37 @@ const stripMd = (s: string): string => s.replace(/\*\*/g, "").replace(/^[-*]\s*/
 export const criteria = (task: string): { n: string; text: string }[] =>
   [...task.matchAll(/^- \[[ x]\] AC(\d+):\s*(.*)$/gm)].map((m) => ({ n: m[1] ?? "", text: m[2] ?? "" }));
 
-/** The auditor's requirements table: rows whose first cell starts with ACn. */
+// How an auditor marks a criterion, put in the words verdict() reads: yes, no, partly. Only the
+// mark is changed; what follows it ("yes, on the implementer's report") stays, as it can matter.
+// Longest first, so "not met" is never read as "no", and a mark must end at a separator.
+const MARK = /^(✅|✔️?|❌|✗|⚠️?|not met|partly met|partially|partly|yes|no|met)(?=$|[\s,:;.—-])[\s,:;.—-]*/i;
+function plainMark(raw: string): string {
+  return raw.trim()
+    .replace(/^(✅|✔️?|met\b)/i, "yes")
+    .replace(/^(❌|✗|not met\b)/i, "no")
+    .replace(/^(⚠️?|partially\b)/i, "partly");
+}
+
+/**
+ * The auditor's result for each criterion. Auditors write them their own way, so both are read:
+ * a table whose first cell starts with ACn (REI's), and a line that starts with it, as a list
+ * ("- **AC1 (met):** ..." or "AC1: yes, ..."). The first mention of a criterion wins.
+ */
 export function auditRows(audit: string): Record<string, { met: string; where: string }> {
   const out: Record<string, { met: string; where: string }> = {};
   for (const line of audit.split("\n")) {
-    if (!line.startsWith("|")) continue;
-    const cells = plainCells(line);
-    const n = /^AC\s*(\d+)/.exec(stripMd(cells[0] ?? ""))?.[1];
-    if (n && !out[n]) out[n] = { met: cells[1] ?? "", where: cells.slice(2).join(" · ") };
+    if (line.startsWith("|")) {
+      const cells = plainCells(line);
+      const n = /^AC\s*(\d+)/.exec(stripMd(cells[0] ?? ""))?.[1];
+      if (n && !out[n]) out[n] = { met: plainMark(cells[1] ?? ""), where: cells.slice(2).join(" · ") };
+      continue;
+    }
+    const item = /^AC\s*(\d+)\s*(?:\(([^)]*)\))?\s*:\s*(.*)$/.exec(stripMd(line));
+    if (!item || out[item[1] as string]) continue;
+    const [, n, inParens, rest = ""] = item;
+    const mark = inParens ?? MARK.exec(rest)?.[1] ?? "";
+    const where = inParens ? rest : rest.replace(MARK, "");
+    out[n as string] = { met: plainMark(mark), where: where.trim() };
   }
   return out;
 }
