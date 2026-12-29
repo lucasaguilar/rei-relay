@@ -2,7 +2,7 @@
 // the person's own index (what they staged), branch, HEAD and files never move: reviewing their
 // work must not change it.
 
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -43,4 +43,19 @@ export function snapshot(dir: string, ref: string): string | undefined {
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** The folders of a repo you work in: the repo, then its worktrees that are on a branch. A detached
+ *  one is a copy of a commit (rei-relay's own reviews make those), not someone's work in progress. */
+export function worktrees(repo: string): string[] {
+  const out = git(repo, ["worktree", "list", "--porcelain"]);
+  if (out === undefined) return [repo];
+  const found: string[] = [];
+  for (const entry of out.split(/\n\n+/)) {
+    const path = /^worktree (.+)$/m.exec(entry)?.[1];
+    if (path && !/^detached$/m.test(entry) && !/^bare$/m.test(entry)) found.push(path);
+  }
+  // git answers with real paths: the repo keeps the spelling it was given (see mainRepo).
+  // A worktree removed by hand stays listed until git prunes it: only folders that are there.
+  return found.filter((p) => existsSync(p)).map((p) => (realpathSync(p) === realpathSync(repo) ? repo : p));
 }

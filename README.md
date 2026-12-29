@@ -312,9 +312,16 @@ rei-relay: pairing code: K7QF-2MXD
 
 Type it once in any page and that browser gets the buttons, for as long as `serve` runs.
 
-**New run**, at the bottom of the index, is `rei-relay new` from the page: paste the ticket or a
-few lines, give it a key, pick the repo and the workflow. The text becomes the run's `SOURCE.md`,
-and you go on from its page. The repo is picked from a list: the repos your runs already use, the
+**New run**, at the bottom of the index, is `rei-relay new` from the page. First pick what to do,
+the use cases above:
+- **a task: the agents do it**: pick the workflow;
+- **review my work, not committed yet** (`--working`): pick the folder, the repo or one of its
+  worktrees, from the list git gives for that repo;
+- **review a branch already written** (`--workflow review --branch`): name the branch, and give the
+  base it goes into.
+
+Then paste the ticket or a few lines, give it a key, and pick the repo. The text becomes the run's
+`SOURCE.md`, and you go on from its page. The repo is picked from a list: the repos your runs already use, the
 ones you added, and any in `RELAY_REPOS` (`~/www/rei:~/www/other`) in your user config. **Add a
 repo** takes a path (`~/www/my-project`) and suggests the git repos next to the ones you use (or
 in `~/www`, `~/code`, `~/src`, `~/projects`, `~/dev`), so you usually pick it rather than type

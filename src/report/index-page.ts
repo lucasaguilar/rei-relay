@@ -16,15 +16,23 @@ function newRunBox(f: NewRunForm, t: Text): string {
     `<datalist id="nr-suggest">${suggestions}</datalist><button data-action="add-repo">${esc(n.add)}</button></div>`;
   if (!f.repos.length) return `<h2>${esc(n.title)}</h2><div class="controls"><p class="mut">${esc(n.noRepos)}</p>${addRepo}<div class="msg"></div></div>`;
   const repos = f.repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
-  const workflows = f.workflows
-    .map((w) => `<option value="${esc(w.name)}"${w.name === "full" ? " selected" : ""}${w.needsBranch ? ' data-branch="1"' : ""}>` +
-      `${esc(w.name)} · ${esc(w.description)}</option>`).join("");
+  // A workflow that reviews a branch is what "review a branch" picks: the list keeps those that work.
+  const workflows = f.workflows.filter((w) => !w.needsBranch)
+    .map((w) => `<option value="${esc(w.name)}"${w.name === "full" ? " selected" : ""}>${esc(w.name)} · ${esc(w.description)}</option>`).join("");
+  const folders = f.folders.map((x) => `<option data-repo="${esc(x.repo)}" value="${esc(x.folder)}">${esc(x.folder)}</option>`).join("");
+  const kinds = (["task", "working", "branch"] as const).map((k) => `<option value="${k}">${esc(n.kinds[k])}</option>`).join("");
+  // Each field says which kinds it belongs to; the page's script shows only those.
+  const group = (kinds: string, html: string) => `<span class="nr-group" data-for="${kinds}">${html}</span>`;
   return `<h2>${esc(n.title)}</h2><div class="controls new-run">` +
+    `<label for="nr-kind">${esc(n.what)}</label><select id="nr-kind">${kinds}</select><br>` +
     `<label for="nr-key">${esc(n.key)}</label><input id="nr-key" autocomplete="off" placeholder="REI-123">` +
     `<label for="nr-repo">${esc(n.repo)}</label><select id="nr-repo">${repos}</select>` +
-    addRepo + `<label for="nr-workflow">workflow</label><select id="nr-workflow">${workflows}</select>` +
-    `<label for="nr-branch">${esc(n.branch)}</label><input id="nr-branch" autocomplete="off" placeholder="${esc(n.branchHint)}">` +
-    `<textarea id="nr-text" placeholder="${esc(n.textHint)}"></textarea>` +
+    addRepo +
+    group("task", `<label for="nr-workflow">workflow</label><select id="nr-workflow">${workflows}</select>`) +
+    group("working", `<label for="nr-folder">${esc(n.folder)}</label><select id="nr-folder">${folders}</select>`) +
+    group("branch", `<label for="nr-branch">${esc(n.branch)}</label><input id="nr-branch" autocomplete="off" placeholder="${esc(n.branchHint)}">`) +
+    group("working branch", `<label for="nr-base">${esc(n.base)}</label><input id="nr-base" autocomplete="off" data-working="${esc(n.baseWorking)}" data-branch="${esc(n.baseBranch)}">`) +
+    `<textarea id="nr-text" placeholder="${esc(n.textHint)}" data-task="${esc(n.textHint)}" data-review="${esc(n.reviewHint)}"></textarea>` +
     `<button data-action="new">${esc(n.create)}</button><p class="mut">${esc(n.note)}</p><div class="msg"></div></div>`;
 }
 

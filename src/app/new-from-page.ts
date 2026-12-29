@@ -62,6 +62,9 @@ export function addRepoFromPage(ctx: Context, typed: string): string {
   return path;
 }
 
+/** The folders of a repo a page may review: the repo and its worktrees, as git lists them. */
+const foldersOf = (ctx: Context, repo: string): string[] => ctx.vcs.worktrees(repo).filter((f) => ctx.files.isDir(f));
+
 /** What the index's form offers: the repos, and every workflow with what it says it is. */
 export function newRunForm(ctx: Context, paired: boolean): NewRunForm {
   const workflows = listWorkflows(ctx).map((wf) => ({
@@ -70,7 +73,8 @@ export function newRunForm(ctx: Context, paired: boolean): NewRunForm {
     needsBranch: wf.values.get("BRANCH") === "required",
   }));
   const repos = knownRepos(ctx);
-  return { paired, repos, workflows, suggestions: paired ? repoSuggestions(ctx, repos) : [] };
+  const folders = paired ? repos.flatMap((repo) => foldersOf(ctx, repo).map((folder) => ({ repo, folder }))) : [];
+  return { paired, repos, workflows, folders, suggestions: paired ? repoSuggestions(ctx, repos) : [] };
 }
 
 export interface PageNewRun {
@@ -79,6 +83,10 @@ export interface PageNewRun {
   readonly workflow: string;
   readonly text: string;
   readonly branch: string;
+  /** task (the agents do it, the default), working (a folder's uncommitted work) or branch. */
+  readonly kind: string;
+  readonly folder: string;
+  readonly base: string;
 }
 
 /** Creates the run, or a Refusal saying why not. Returns its key. */
@@ -89,6 +97,17 @@ export function newRunFromPage(ctx: Context, form: PageNewRun): string {
   if (text.length > MAX_TASK_CHARS) throw new Refusal(`the task is over ${MAX_TASK_CHARS} characters: paste the ticket, not its attachments`);
   const key = form.key.trim();
   const branch = form.branch.trim();
-  newRun(ctx, { key, repo: form.repo, text, ...(form.workflow ? { workflow: form.workflow } : {}), ...(branch ? { branch } : {}) });
+  const base = form.base.trim();
+  const withBase = base ? { base } : {};
+  if (form.kind === "working") {
+    // Only a folder git lists for this repo: no page points rei-relay at any folder on the disk.
+    if (!foldersOf(ctx, form.repo).includes(form.folder)) throw new Refusal(`'${form.folder}' is not a folder of ${form.repo}: pick one of its worktrees`);
+    newRun(ctx, { key, repo: form.folder, text, working: "1", ...withBase });
+  } else if (form.kind === "branch") {
+    if (!branch) throw new Refusal("name the branch to review");
+    newRun(ctx, { key, repo: form.repo, text, workflow: "review", branch, ...withBase });
+  } else {
+    newRun(ctx, { key, repo: form.repo, text, ...(form.workflow ? { workflow: form.workflow } : {}), ...(branch ? { branch } : {}), ...withBase });
+  }
   return key;
 }

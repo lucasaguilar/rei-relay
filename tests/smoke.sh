@@ -730,6 +730,23 @@ check "... inside your home" '[[ "$(add_repo "/tmp")" == 409 && "$(add_repo "~/.
 check "a paired browser adds a repo, typed with ~" '[[ "$(add_repo "~/www/notyet")" == 200 ]] && grep -qx "$HOME/www/notyet" "$HOME/.rei-relay/repos"'
 check "... which new runs may now use" '[[ "$(nr WEB2 "$HOME/www/notyet" "add a.txt")" == 200 ]] && grep -qx "REPO=$HOME/www/notyet" "$T/runs/WEB2/meta"'
 check "... added once, however often you add it" '[[ "$(add_repo "$HOME/www/notyet/")" == 200 ]] && [[ "$(grep -c . "$HOME/.rei-relay/repos")" == 1 ]]'
+# What to do: a task, your uncommitted work, or a branch already written.
+get -b "$JAR" "$URL/" >/dev/null
+check "the form asks what to do: a task, your work not committed yet, or a branch" \
+  'grep -q "id=\"nr-kind\"" "$T/body" && grep -q "value=\"task\"" "$T/body" && grep -q "value=\"working\"" "$T/body" && grep -q "value=\"branch\"" "$T/body"'
+WT_OPTION="$(grep -o "value=\"[^\"]*someones-wt\"" "$T/body" | head -1 | sed 's/^value="//; s/"$//')"
+check "... offering the repo's worktrees as the folder to review" '[[ -n $WT_OPTION ]] && grep -qF "data-repo=\"$T/repo\" value=\"$WT_OPTION\"" "$T/body"'
+kind() { act /new "{\"key\":\"$1\",\"repo\":\"$T/repo\",\"kind\":\"$2\",\"folder\":\"$3\",\"branch\":\"$4\",\"base\":\"$5\",\"workflow\":\"\",\"text\":\"a.txt says more\"}"; }
+echo "more, from the page" >>"$T/someones-wt/a.txt"
+check "a paired browser reviews a worktree's uncommitted work" \
+  '[[ "$(kind WEBWK working "$WT_OPTION" "" "")" == 200 ]] && grep -qx "WORKFLOW=review" "$T/runs/WEBWK/meta" && grep -q "^WORKING=.*someones-wt$" "$T/runs/WEBWK/meta"'
+check "... from a folder of that repo only, never any folder" \
+  '[[ "$(kind WEBWK2 working "$HOME/www/notyet" "" "")" == 409 ]] && grep -q "not a folder of" "$T/body" && ! "$RELAY" status WEBWK2 >/dev/null 2>&1'
+git -C "$T/someones-wt" checkout -q -- a.txt
+MAINBR="$(git -C "$T/repo" branch --show-current)"
+check "a paired browser reviews a branch, against the base it names" \
+  '[[ "$(kind WEBBR branch "" manual/a-txt "$MAINBR")" == 200 ]] && grep -qx "WORKFLOW=review" "$T/runs/WEBBR/meta" && grep -qx "BRANCH=manual/a-txt" "$T/runs/WEBBR/meta" && grep -qx "BASE=$MAINBR" "$T/runs/WEBBR/meta"'
+check "... and a branch review needs the branch" '[[ "$(kind WEBBR2 branch "" "" "")" == 409 ]] && grep -q "branch" "$T/body"'
 "$RELAY" new PAGE2 --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null 2>&1
 "$RELAY" step PAGE2 intake >/dev/null
 sleep 30 & HOLDER=$!

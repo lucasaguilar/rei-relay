@@ -23,6 +23,29 @@ export const PAGE_JS = `(() => {
     return [r.ok, answer.message];
   }
 
+  // The new-run form shows the fields of what is picked, and only the folders of the repo picked.
+  // Folders are rebuilt, not hidden: Safari shows a hidden option of a select anyway.
+  const form = document.querySelector(".new-run"), kind = form && form.querySelector("#nr-kind");
+  const folders = [];
+  let shape = () => {};
+  if (kind) {
+    const folder = form.querySelector("#nr-folder"), base = form.querySelector("#nr-base"), text = form.querySelector("#nr-text");
+    folders.push(...[...folder.options].map((o) => [o.dataset.repo, o.value]));
+    let shownFor;
+    shape = () => {
+      const k = kind.value, repo = form.querySelector("#nr-repo").value;
+      for (const g of form.querySelectorAll(".nr-group")) g.hidden = !g.dataset.for.split(" ").includes(k);
+      if (repo !== shownFor) {
+        folder.replaceChildren(...folders.filter(([r]) => r === repo).map(([r, f]) => { const o = new Option(f, f); o.dataset.repo = r; return o; }));
+        shownFor = repo;
+      }
+      base.placeholder = base.dataset[k] || "";
+      text.placeholder = k === "task" ? text.dataset.task : text.dataset.review;
+    };
+    form.addEventListener("change", shape);
+    shape();
+  }
+
   document.addEventListener("click", async (e) => {
     const button = e.target.closest("button[data-action]");
     if (!button) return;
@@ -49,13 +72,17 @@ export const PAGE_JS = `(() => {
         // Picked at once, without a reload: what you already pasted stays where it is.
         if (![...select.options].some((o) => o.value === result[1])) select.add(new Option(result[1], result[1]));
         select.value = result[1];
+        // A repo added here is a folder its work can be reviewed in, before any reload lists more.
+        if (!folders.some(([r]) => r === result[1])) folders.push([result[1], result[1]]);
+        shape();
         box.querySelector("#nr-add").value = "";
         msg.textContent = "";
         return;
       }
     } else if (button.dataset.action === "new") {
       button.disabled = true;
-      const fields = { key: val("nr-key"), repo: val("nr-repo"), workflow: val("nr-workflow"), branch: val("nr-branch"), text: val("nr-text") };
+      const fields = { key: val("nr-key"), repo: val("nr-repo"), workflow: val("nr-workflow"), branch: val("nr-branch"), text: val("nr-text"),
+        kind: val("nr-kind"), folder: val("nr-folder"), base: val("nr-base") };
       result = await post("/new", fields);
       if (result[0]) { for (const e of box.querySelectorAll("input, textarea")) e.value = ""; location.href = "/run/" + encodeURIComponent(result[1]); return; }
     } else if (button.dataset.action === "pair") {

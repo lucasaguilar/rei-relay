@@ -41,6 +41,8 @@ export interface Vcs {
   head(dir: string): string;
   /** The repo a folder belongs to: the folder itself, or the main checkout of the worktree it is. */
   mainRepo(dir: string): string;
+  /** The repo, then its worktrees that are on a branch: the folders someone works in. */
+  worktrees(repo: string): string[];
   /** <dir>'s uncommitted work as a commit, kept at <ref>, with nothing of the folder's moved.
    *  Undefined when nothing is uncommitted. */
   snapshot(dir: string, ref: string): string | undefined;

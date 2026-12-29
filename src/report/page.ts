@@ -76,6 +76,7 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
 .controls button:disabled{opacity:.5;cursor:wait}
 .controls button.secondary{color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);margin-left:6px}
+.nr-group[hidden]{display:none}
 .controls.editor{margin-top:12px}.controls.editor textarea{min-height:320px}
 .controls textarea{display:block;width:100%;min-height:180px;font:13px/1.5 var(--mono);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:10px;margin:10px 0}
 .controls select{font:14px var(--sans);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:8px;margin:10px 8px 0 0}
@@ -118,6 +119,8 @@ export interface NewRunForm {
   /** Git repos near yours that no run uses yet: offered when you add one. */
   readonly suggestions: readonly string[];
   readonly workflows: readonly { readonly name: string; readonly description: string; readonly needsBranch: boolean }[];
+  /** Each repo's folders someone works in (the repo, its worktrees): what "my work" can review. */
+  readonly folders: readonly { readonly repo: string; readonly folder: string }[];
 }
 
 /** The pairing box, the same on every page: the code is typed once per browser. */

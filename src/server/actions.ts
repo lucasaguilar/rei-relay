@@ -63,6 +63,7 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
       const key = newRunFromPage(ctx, {
         key: field(body, "key"), repo: field(body, "repo"), workflow: field(body, "workflow"),
         text: field(body, "text"), branch: field(body, "branch"),
+        kind: field(body, "kind"), folder: field(body, "folder"), base: field(body, "base"),
       });
       return json(200, key);
     } catch (e) {

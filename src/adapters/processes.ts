@@ -9,7 +9,7 @@ import { notTheChange } from "../domain/agent-output.js";
 import type { Shell, Vcs } from "../ports/index.js";
 import { TIMED_OUT } from "../ports/index.js";
 import { discardAside, putBack, setAside } from "./aside.js";
-import { mainRepo, snapshot } from "./snapshot.js";
+import { mainRepo, snapshot, worktrees } from "./snapshot.js";
 import { guarded } from "./watchdog.js";
 
 /** Runs with stdout and stderr both going to <log>, as `>log 2>&1` does. */
@@ -77,6 +77,7 @@ export const gitCli: Vcs = {
   head: (dir) => git(dir, "rev-parse", "HEAD").stdout.trim(),
   mainRepo,
   snapshot,
+  worktrees,
   mergeBase: (repo, a, b) => git(repo, "merge-base", a, b).stdout.trim(),
   setAside,
   putBack,
