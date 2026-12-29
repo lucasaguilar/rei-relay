@@ -17,6 +17,8 @@ export interface RunSource {
   readonly files: readonly string[];
   /** Something holds the run's lock now: a step of it is running. */
   readonly busy?: boolean;
+  /** The worktree's code differs from what the last check saw, and no step of the run changed it. */
+  readonly unchecked?: boolean;
 }
 
 export interface Row extends StepRecord {

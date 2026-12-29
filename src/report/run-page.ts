@@ -41,7 +41,8 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): 
     (m("BASE_SHA") ? ` @ <code>${esc(m("BASE_SHA").slice(0, 7))}</code>` : "") +
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
-    `<div class="state ${cls}">${esc(state)}</div>` + stageBar(run, t) +
+    `<div class="state ${cls}">${esc(state)}</div>` +
+    (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
       .map(([a, label]) => `<div class="tile"><b class="${v.actorCls(a)}">${fmtSecs(v.secondsBy(rs, a))}</b><span>${esc(label)}</span></div>`)

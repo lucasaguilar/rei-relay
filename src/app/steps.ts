@@ -11,6 +11,7 @@ import { diffTooBig } from "../domain/gates.js";
 import type { StepName } from "../domain/workflow.js";
 import { inWorkflow } from "../domain/workflow.js";
 import type { RunStore } from "../ports/index.js";
+import { recordChecked } from "./tree.js";
 import { Refusal, setting, type Context } from "./context.js";
 import { DEFAULT_DIFF_MAX_CHARS } from "./new-run.js";
 import { writePrompt } from "./prompts.js";
@@ -141,6 +142,8 @@ function verify(ctx: Context, run: RunStore): StepResult {
     defaultVerify(ctx.files.exists(join(wt, "package.json")), ctx.files.exists(join(wt, "tsconfig.json")));
   if (!command) throw new Refusal(`no verify command: pass --verify to 'rei-relay new', or add VERIFY=<cmd> to ${run.path("meta")}`);
   const code = ctx.shell.run(command, wt, run.path("verify.log"));
+  // After it ran: whatever the command itself wrote is part of what it judged.
+  recordChecked(ctx, run);
   // What the auditor is told about verify: the command, its exit code and the end of its output,
   // where test runners print their totals.
   const log = text(run, "verify.log").replace(/\n$/, "");
@@ -153,6 +156,7 @@ function scope(ctx: Context, run: RunStore): StepResult {
   const wt = worktreeOf(ctx, run);
   const changed = ctx.vcs.changedFiles(wt, run.meta().get("BASE_SHA") ?? "", ignoredOf(run.meta()));
   run.write("changed-files.txt", changed.map((f) => `${f}\n`).join(""));
+  recordChecked(ctx, run);
   if (changed.length === 0) return fail("nothing changed");
   const extra = outsidePlan(changed, planFiles(text(run, "PLAN.md")));
   return extra.length === 0 ? pass(`${changed.length} files, all in the plan`) : fail(`outside the plan: ${extra.join(" ")} `);

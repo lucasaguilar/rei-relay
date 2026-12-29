@@ -184,6 +184,28 @@ check "... and a step lets go of the run when it ends" '[[ ! -e $T/runs/BUSY/loc
 "$RELAY" step BUSY plan >/dev/null 2>&1 || true
 check "... even when it was refused" '[[ ! -e $T/runs/BUSY/lock ]]'
 
+echo "# the checks vouch for the exact code they saw"
+start_run TREE
+touch "$T/state/audit-pass"; "$RELAY" step TREE audit >/dev/null 2>&1 || true
+WT_TREE="$(sed -n 's/^WORKTREE=//p' "$T/runs/TREE/meta")"
+check "verify and scope record the code they saw" 'grep -q "^CHECKED_TREE=[0-9a-f]\{40\}$" "$T/runs/TREE/meta"'
+check "an agent's own change is not taken for one by hand" '! cut -f2 "$T/runs/TREE/steps.tsv" | grep -qx change'
+echo "by hand" >>"$WT_TREE/a.txt"
+"$RELAY" step TREE audit >"$T/out" 2>&1 || true
+check "code changed by hand after the checks: the audit refuses, verify first" \
+  'grep -q "verify has not passed since the last code change" "$T/out" && tail -1 "$T/runs/TREE/steps.tsv" | grep -q "change.*outside rei-relay"'
+"$RELAY" run TREE >"$T/out" 2>&1 || true
+check "... and run checks it again: verify, scope, audit, done" \
+  '[[ "$(tail -3 "$T/runs/TREE/steps.tsv" | cut -f2 | tr "\n" " ")" == "verify scope audit " ]] && grep -q "done:" "$T/out"'
+echo "after the audit" >>"$WT_TREE/a.txt"
+"$RELAY" report TREE >/dev/null 2>&1 || true
+check "the report says when what you'd commit is not what was verified" 'grep -q "changed after it was checked" "$T/runs/TREE/report.html"'
+BEFORE="$(wc -l <"$T/runs/TREE/steps.tsv")"
+"$RELAY" run TREE >"$T/out" 2>&1 || true
+check "... and run on a run that was done checks it again, rather than saying done" \
+  '[[ "$(tail -n +$((BEFORE + 1)) "$T/runs/TREE/steps.tsv" | cut -f2 | tr "\n" " ")" == "change verify scope audit " ]]'
+rm "$T/state/audit-pass"
+
 echo "# report: one HTML page per run, and an index"
 echo '<script>alert(1)</script>' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >"$T/out" 2>&1 || true
@@ -195,11 +217,12 @@ check "report compares plan files with changed files" 'grep -q "scope-row" "$H"'
 check "report escapes what agents and tickets wrote" '! grep -q "<script>alert" "$H" && grep -q "&lt;script&gt;alert" "$H"'
 check "report renders markdown evidence as HTML" 'grep -q "<h4>Acceptance criteria</h4>" "$H" && grep -q "<li>" "$H"'
 check "report marks a step that ran again later as superseded" 'grep -q "superseded" "$H"'
-# HAPPY's last scope failed after its audit, which voids both: the page says what 'rei-relay run'
-# would stop on, because both come from the same rule.
+# HAPPY's worktree was edited by hand after its audit (.rei-relay/config, added then removed): that
+# voids the checks, so the page says what 'rei-relay run' would do next, from the same rule.
 check "report shows every stage, who is in charge, and where it stands" \
   'grep -q "<ol class=\"stages\"" "$H" && grep -q "st-done" "$H" && grep -q "<b>approve plan</b><span class=\"who a-you\">you" "$H"'
-check "report says what is left for you to do" 'grep -q "scope fail: outside the plan" "$H"'
+check "report says what is left to do: check the hand-edited code again" \
+  'grep -q "Next step: verify" "$H" && grep -q "<td>change</td>" "$H" && grep -q "changed after it was checked" "$H"'
 printf '%s\n' '[x](javascript:alert(1)) and [ok](https://example.com)' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >/dev/null 2>&1 || true
 check "report links only http(s) URLs" '! grep -q "href=\"javascript:" "$H" && grep -q "href=\"https://example.com\"" "$H"'

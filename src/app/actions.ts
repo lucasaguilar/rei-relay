@@ -2,7 +2,6 @@
 // rules as the command line: a button offers only what nextStep says is next, and an approval
 // still needs the run key typed by a person, on the very file they had in view.
 
-import { createHash } from "node:crypto";
 import { nextStep } from "../domain/next-step.js";
 import type { Controls } from "../report/page.js";
 import { gateFile, recordApproval } from "./commands.js";
@@ -10,9 +9,9 @@ import { Refusal, type Context } from "./context.js";
 import { busyMessage } from "../domain/run-lock.js";
 import { holderOf, withRunLock } from "./run-lock.js";
 import { findRun } from "./run-step.js";
+import { textHash } from "./tree.js";
 
-/** A fingerprint of what a file said, so an approval can name the version the person read. */
-export const textHash = (text: string): string => createHash("sha1").update(text).digest("hex");
+export { textHash } from "./tree.js";
 
 type Offer = { readonly kind: "approve"; readonly gate: "task" | "plan" } | { readonly kind: "run" } | undefined;
 

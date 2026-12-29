@@ -75,6 +75,7 @@ const en = {
     addRepo: "add a repo",
     add: "Add",
   },
+  unchecked: "The code in the worktree changed after it was checked: what you'd commit is not what was verified. 'rei-relay run' checks it again.",
   stages: {
     label: "Stages",
     approveTask: "approve task",
@@ -169,6 +170,7 @@ const es: typeof en = {
     addRepo: "agregar repo",
     add: "Agregar",
   },
+  unchecked: "El código del worktree cambió después de verificarlo: lo que commitearías no es lo que se verificó. 'rei-relay run' lo vuelve a chequear.",
   stages: {
     label: "Etapas",
     approveTask: "aprobar tarea",
