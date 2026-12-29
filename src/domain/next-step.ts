@@ -60,5 +60,6 @@ export function nextStep(s: RunSnapshot): Next {
     if (inWorkflow(meta, "fix") && lastResult(steps, "fix") === undefined) return step("fix");
     return { kind: "stop", message: "the audit asked for changes: review AUDIT.md yourself" };
   }
-  return { kind: "stop", message: `the audit did not finish: see logs/audit.err, then: rei-relay run ${key}` };
+  // No verdict (the auditor crashed, timed out, or wrote none): it judged nothing, so it runs again.
+  return step("audit");
 }

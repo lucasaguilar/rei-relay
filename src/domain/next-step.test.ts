@@ -119,9 +119,12 @@ describe("nextStep: from the approval to the end", () => {
     expect(n).toEqual({ kind: "stop", message: "the audit asked for changes: review AUDIT.md yourself" });
   });
 
-  it("stops when the audit failed without a verdict", () => {
+  // An auditor that crashed, timed out or wrote no verdict line judged nothing: it audits again,
+  // as any step that didn't pass runs again. Within one 'run' the same step never runs twice in a
+  // row, so a broken auditor costs one try per 'run', not a loop.
+  it("audits again when the audit failed without a verdict", () => {
     const n = nextStep(planned(["implement pass", "verify pass", "scope pass", "audit fail"], { audit: "no verdict here" }));
-    expect(n.kind).toBe("stop");
+    expect(stepOf(n)).toBe("audit");
   });
 
   it("audits again when verify ran after the audit", () => {
