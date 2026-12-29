@@ -344,6 +344,8 @@ echo '<script>alert(1)</script>' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >"$T/out" 2>&1 || true
 H="$T/runs/HAPPY/report.html"
 check "report writes report.html in the run" '[[ -s $H ]]'
+check "report says where the run works: the repo, its worktree and the worktree's branch" \
+  'grep "class=\"where\"" "$H" | grep -q "$T/repo" && grep "class=\"where\"" "$H" | grep "$T/worktrees/HAPPY" | grep -q "feat/HAPPY"'
 check "report lists each criterion from TASK.md" 'grep -q "AC1" "$H" && grep -q "a.txt exists" "$H"'
 check "report shows the steps from steps.tsv" 'grep -q "intake" "$H" && grep -q "audit" "$H"'
 check "report compares plan files with changed files" 'grep -q "scope-row" "$H"'

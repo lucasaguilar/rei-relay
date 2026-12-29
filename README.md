@@ -223,7 +223,9 @@ you are typing in it (a code, a key, a ticket). Stop it with Ctrl-C.
 
 At the top, one line says what the run is waiting for: you, a failed step, or nothing ("Audit
 passed after the last code change. Your turn: review the diff and commit."). It comes from the
-same rule `rei-relay run` follows, so the page and the command never disagree. A red line under
+same rule `rei-relay run` follows, so the page and the command never disagree. Above it, where the
+run works: the repo, its worktree (the folder to open in your editor) and the branch checked out
+there, read from git when the page is drawn. A red line under
 it says when the worktree's code changed after it was checked: what you'd commit then is not what
 was verified. Then a bar with every stage of the workflow, the approvals included, who is in
 charge of each (the agent, rei-relay, or you) and where it stands: done, failed, running now,

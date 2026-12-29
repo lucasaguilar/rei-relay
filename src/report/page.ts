@@ -29,6 +29,7 @@ h1{font:700 clamp(28px,4vw,44px)/1.1 var(--sans);letter-spacing:-.025em;margin:0
 h2{font:600 13px var(--mono);color:var(--accent);letter-spacing:.04em;margin:44px 0 12px;text-transform:lowercase}
 h2::before{content:"// ";color:var(--dim)}
 .sub{color:var(--muted);font:13px var(--mono)}
+.where{margin-top:6px;color:var(--muted);font:12px var(--mono);overflow-wrap:anywhere}
 .state{margin-top:22px;padding:14px 18px;border-radius:var(--radius);font-weight:600;border:1px solid var(--line-2);
 background:linear-gradient(180deg,var(--panel),var(--bg-2))}
 .state.ok{border-color:rgb(74 222 128/.35);color:var(--ok)}.state.warn{border-color:rgb(251 191 36/.35);color:var(--warn)}

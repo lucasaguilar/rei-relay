@@ -11,6 +11,15 @@ import type { RunSource } from "../report/view.js";
 import type { Context } from "./context.js";
 import { holderOf } from "./run-lock.js";
 import { changedSinceChecked } from "./tree.js";
+
+// Read from git when the page is drawn, not rebuilt from a naming rule: a review works on a branch
+// it was given, and a worktree can be removed by hand.
+function whereOf(ctx: Context, worktree: string | undefined): RunSource["where"] {
+  if (!worktree) return undefined;
+  if (!ctx.files.isDir(worktree)) return { worktree, gone: true };
+  const branch = ctx.vcs.currentBranch(worktree);
+  return { worktree, branch: branch === "HEAD" ? undefined : branch };
+}
 import { findRun } from "./run-step.js";
 
 function source(ctx: Context, dir: string): RunSource {
@@ -18,6 +27,7 @@ function source(ctx: Context, dir: string): RunSource {
   return {
     dir, snapshot: run.snapshot(), read: (f) => run.read(f) ?? "", files: ctx.files.list(dir), busy: holderOf(ctx, run) !== undefined,
     unchecked: changedSinceChecked(ctx, run),
+    where: whereOf(ctx, run.meta().get("WORKTREE")),
   };
 }
 

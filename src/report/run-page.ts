@@ -28,6 +28,17 @@ function stageBar(run: v.RunSource, t: Text): string {
   return `<ol class="stages" aria-label="${esc(t.stages.label)}">${items.join("")}</ol>`;
 }
 
+// Where the run works, in full: which repo, which folder to open, which branch to commit on.
+function whereLine(repo: string, where: v.RunSource["where"], t: Text): string {
+  const parts = repo ? [`${t.where.repo} <code>${esc(repo)}</code>`] : [];
+  if (where?.worktree) {
+    parts.push(`${t.where.worktree} <code>${esc(where.worktree)}</code>${where.gone ? ` (${esc(t.where.gone)})` : ""}`);
+    if (where.branch) parts.push(`${t.where.branch} <code>${esc(where.branch)}</code>`);
+    else if (!where.gone) parts.push(esc(t.where.detached));
+  }
+  return parts.length ? `<div class="where">${parts.join(" · ")}</div>` : "";
+}
+
 function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): string {
   const { meta } = run.snapshot;
   const m = (k: string) => meta.get(k) ?? "";
@@ -41,6 +52,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): 
     (m("BASE_SHA") ? ` @ <code>${esc(m("BASE_SHA").slice(0, 7))}</code>` : "") +
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
+    whereLine(m("REPO"), run.where, t) +
     `<div class="state ${cls}">${esc(state)}</div>` +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t) +
     `<div class="tiles">` +

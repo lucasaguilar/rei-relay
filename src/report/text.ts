@@ -4,6 +4,7 @@
 const en = {
   lang: "en",
   base: "base",
+  where: { repo: "repo", worktree: "worktree", branch: "branch", gone: "removed", detached: "no branch (the commit under review)" },
   lastStep: "last step",
   checks: "checks",
   yourApprovals: "your approvals",
@@ -98,6 +99,7 @@ const en = {
 const es: typeof en = {
   lang: "es",
   base: "base",
+  where: { repo: "repo", worktree: "worktree", branch: "rama", gone: "borrado", detached: "sin rama (el commit en revisión)" },
   lastStep: "último paso",
   checks: "chequeos",
   yourApprovals: "tus aprobaciones",
