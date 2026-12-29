@@ -22,8 +22,24 @@ export function mainRepo(dir: string): string {
   return realpathSync(main) === realpathSync(dir) ? dir : main;
 }
 
-/** Commits <dir>'s changed and new files (ignored ones left out) on top of its HEAD and keeps the
- *  commit at <ref>. Undefined when nothing is uncommitted. */
+/** The branch a repo's work goes into: what origin calls its HEAD, else main or master. */
+export function defaultBranch(repo: string): string | undefined {
+  const remote = git(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+  if (remote) return remote.replace(/^origin\//, "");
+  return ["main", "master"].find((b) => git(repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${b}`]) !== undefined);
+}
+
+/** The branch <dir>'s branch pushes to (origin/main), if it has one. */
+export const upstream = (dir: string): string | undefined => git(dir, ["rev-parse", "--abbrev-ref", "@{upstream}"]) || undefined;
+
+/** Commits in <dir> reachable from HEAD and not from <base>. */
+export const commitsSince = (dir: string, base: string): number => Number(git(dir, ["rev-list", "--count", `${base}..HEAD`]) ?? 0);
+
+/** Files changed or new in <dir> and not committed (ignored ones left out). */
+export const uncommitted = (dir: string): number => (git(dir, ["status", "--porcelain"]) ?? "").split("\n").filter(Boolean).length;
+
+/** <dir> as it is now as a commit, kept at <ref>: its HEAD when nothing is uncommitted, else its
+ *  changed and new files (ignored ones left out) committed on top of HEAD. */
 export function snapshot(dir: string, ref: string): string | undefined {
   const tmp = mkdtempSync(join(tmpdir(), "rei-relay-index-"));
   // A fixed identity: the person may have none set, and this commit is rei-relay's, not theirs.
@@ -36,8 +52,10 @@ export function snapshot(dir: string, ref: string): string | undefined {
     if (git(dir, ["read-tree", "HEAD"], env) === undefined) return undefined;
     if (git(dir, ["add", "-A", "."], env) === undefined) return undefined;
     const tree = git(dir, ["write-tree"], env);
-    if (!tree || tree === git(dir, ["rev-parse", "HEAD^{tree}"])) return undefined;
-    const commit = git(dir, ["commit-tree", tree, "-p", "HEAD", "-m", "rei-relay: work in progress, as it was when reviewed"], env);
+    if (!tree) return undefined;
+    const commit = tree === git(dir, ["rev-parse", "HEAD^{tree}"])
+      ? git(dir, ["rev-parse", "HEAD"])
+      : git(dir, ["commit-tree", tree, "-p", "HEAD", "-m", "rei-relay: work in progress, as it was when reviewed"], env);
     if (!commit || git(dir, ["update-ref", ref, commit]) === undefined) return undefined;
     return commit;
   } finally {

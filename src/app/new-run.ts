@@ -7,6 +7,7 @@ import { expandPath, parseConfig, PROJECT_KEYS } from "../domain/config.js";
 import { keyProblem } from "../domain/run-index.js";
 import { checkWorkflow, DEFAULT_WORKFLOW } from "../domain/workflow.js";
 import { Refusal, setting, type Context } from "./context.js";
+import { folderWork } from "./folder.js";
 import { findWorkflow } from "./workflows.js";
 
 export interface NewRunArgs {
@@ -18,7 +19,8 @@ export interface NewRunArgs {
   readonly verify?: string;
   readonly workflow?: string;
   readonly branch?: string;
-  /** Review the folder's uncommitted work: --repo is the folder, which may be a worktree. */
+  /** Review the folder's work: its commits the main branch doesn't have, and what isn't committed.
+   *  --repo is the folder, which may be a worktree; --base HEAD keeps only what isn't committed. */
   readonly working?: string;
 }
 
@@ -46,10 +48,11 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   if (badKey) throw new Refusal(`new: ${badKey}`);
   if (!args.repo) throw new Refusal("new: --repo is required");
   const folder = resolve(args.repo);
-  if (!ctx.files.isDir(folder) || !ctx.vcs.isRepo(folder)) throw new Refusal(`new: ${folder} is not a git repository`);
+  const work = folderWork(ctx, folder, args.base);
+  if (!work) throw new Refusal(`new: ${folder} is not a git repository`);
   if (args.working && args.branch) throw new Refusal("new: --working reviews the folder's own work: use --working or --branch, not both");
-  // A run belongs to its repo, even when its work was taken from one of the repo's worktrees.
-  const repo = args.working ? ctx.vcs.mainRepo(folder) : folder;
+  // A run belongs to its repo, even when it was started from one of the repo's worktrees.
+  const { repo } = work;
   if (!args.text && !args.file) throw new Refusal("new: give the task with --text or --file");
   if (args.text && args.file) throw new Refusal("new: use --text or --file, not both");
   const existing = ctx.index.lookup(key);
@@ -80,8 +83,9 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   // The snapshot comes last of the checks: it is the one that writes something (a ref in the repo).
   let snapshot: string | undefined;
   if (args.working) {
+    if (!work.commits && !work.uncommitted) throw new Refusal(`new: nothing new in ${folder} against ${work.base} to review`);
     snapshot = ctx.vcs.snapshot(folder, `refs/rei-relay/${key}`);
-    if (!snapshot) throw new Refusal(`new: nothing uncommitted in ${folder} to review`);
+    if (!snapshot) throw new Refusal(`new: could not take ${folder} as it is now`);
   }
 
   const runsDir = setting(ctx, "RELAY_RUNS_DIR", DEFAULT_RUNS_DIR);
@@ -101,8 +105,9 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   const meta: Array<[string, string]> = [
     ["KEY", key],
     ["REPO", repo],
-    // Without --base, --working reviews what isn't committed: the folder's HEAD is the base.
-    ["BASE", args.base || (args.working ? ctx.vcs.head(folder) : ctx.vcs.currentBranch(repo))],
+    // A review is measured against the main branch; a task starts from the folder's own branch.
+    // HEAD means the folder's, not the repo's: the worktree step reads BASE in the repo.
+    ["BASE", args.base === "HEAD" ? ctx.vcs.head(folder) : args.base || (args.working ? work.base : work.branch ?? ctx.vcs.head(folder))],
   ];
   if (verify) meta.push(["VERIFY", verify]);
   // The project's rules as they were when the run started: a later edit to .rei-relay/config

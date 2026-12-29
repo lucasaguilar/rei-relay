@@ -43,9 +43,16 @@ export interface Vcs {
   mainRepo(dir: string): string;
   /** The repo, then its worktrees that are on a branch: the folders someone works in. */
   worktrees(repo: string): string[];
-  /** <dir>'s uncommitted work as a commit, kept at <ref>, with nothing of the folder's moved.
-   *  Undefined when nothing is uncommitted. */
+  /** <dir> as it is now as a commit (its HEAD, plus what isn't committed), kept at <ref>, with
+   *  nothing of the folder's moved. */
   snapshot(dir: string, ref: string): string | undefined;
+  /** The branch the repo's work goes into (main), if git can tell. */
+  defaultBranch(repo: string): string | undefined;
+  /** The branch <dir>'s branch pushes to, if it has one. */
+  upstream(dir: string): string | undefined;
+  commitsSince(dir: string, base: string): number;
+  /** How many files in <dir> are changed or new and not committed. */
+  uncommitted(dir: string): number;
   mergeBase(repo: string, a: string, b: string): string;
   /** Tracked and untracked files changed since <base>, but none under the <ignored> folders. */
   changedFiles(worktree: string, base: string, ignored: readonly string[]): string[];

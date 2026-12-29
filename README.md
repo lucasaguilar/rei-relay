@@ -216,21 +216,22 @@ rei-relay new PROJ-123 --repo ~/www/project --file PROJ-123.md
 rei-relay run PROJ-123
 ```
 
-**Your work in progress, before you commit it.** You (or Claude, or REI) worked in a folder and
-want a verdict before committing. `--working` takes the folder as it is now (changed files and new
-ones, what `.gitignore` leaves out stays out) as a commit of rei-relay's own, made with a
-temporary index: your files, what you staged, your branch and your HEAD don't move. The folder can
-be the repo or one of its worktrees. The change reviewed is what isn't committed; add `--base main`
-to review the branch's commits too.
+**The work in a folder, before you publish it.** You (or Claude, or REI) worked in a folder and
+want a verdict first. `--working` reviews everything new there: the commits its branch has that the
+main branch doesn't, and what isn't committed (changed files and new ones; what `.gitignore` leaves
+out stays out). On the main branch itself, the commits are those not pushed yet. The folder can be
+the repo or one of its worktrees. `--base HEAD` reviews only what isn't committed.
 
 ```bash
 rei-relay new PROJ-123-WIP --repo ~/www/worktrees/project/PROJ-123 --file PROJ-123.md --working
 rei-relay run PROJ-123-WIP
 ```
 
-Like any review, it judges the folder as it was when the run started: what you change after is
-not in it. Start another run to review it again. The snapshot is kept at `refs/rei-relay/<KEY>`
-in the repo, so git doesn't collect it; `git update-ref -d refs/rei-relay/<KEY>` drops it.
+What isn't committed goes into a commit of rei-relay's own, made with a temporary index: your
+files, what you staged, your branch and your HEAD don't move. Like any review, it judges the
+folder as it was when the run started: what you change after is not in it, so start another run to
+review it again. The commit reviewed is kept at `refs/rei-relay/<KEY>` in the repo, so git doesn't
+collect it; `git update-ref -d refs/rei-relay/<KEY>` drops it.
 
 **A branch already written**, yours or a teammate's, committed:
 

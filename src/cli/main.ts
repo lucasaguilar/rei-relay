@@ -15,7 +15,8 @@ import { compose } from "./compose.js";
 const USAGE = `Usage:
   rei-relay new <KEY> --repo <path> (--text "<task>" | --file <path>) [--base <ref>] [--verify "<cmd>"]
                                [--workflow <name>] [--branch <branch> | --working]
-                               --working: review the folder's uncommitted work (--repo may be a worktree)
+                               --working: review the folder's work, its commits and what isn't committed
+                               (--repo may be a worktree; --base HEAD: only what isn't committed)
   rei-relay step <KEY> <step>      intake | worktree | analyze | plan | implement | verify | scope | audit | fix
   rei-relay workflows              the workflows you can pick, and their steps
   rei-relay run <KEY>              the next steps, until an approval, a failure or the end
