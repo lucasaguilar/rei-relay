@@ -3,8 +3,10 @@
 Runs a coding task through several agents, one step at a time. After each step a check that does
 not depend on the agents decides whether it passed.
 
-Status: **spike**. The question is whether this flow saves time on real tasks. Each step is run
-by hand on purpose; automating the chain comes only after a few runs show it is worth it.
+Status: **early**. The question is still whether this flow saves time on real tasks. `rei-relay
+run` moves a run until it needs you, and `rei-relay serve` lets you follow and approve runs from a
+page. Running them unattended (a queue, a schedule, rules to skip approvals) comes only after real
+runs show it is worth it.
 
 ## Try it: rei-relay demo
 
