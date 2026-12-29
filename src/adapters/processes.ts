@@ -9,6 +9,7 @@ import { notTheChange } from "../domain/agent-output.js";
 import type { Shell, Vcs } from "../ports/index.js";
 import { TIMED_OUT } from "../ports/index.js";
 import { discardAside, putBack, setAside } from "./aside.js";
+import { mainRepo, snapshot } from "./snapshot.js";
 import { guarded } from "./watchdog.js";
 
 /** Runs with stdout and stderr both going to <log>, as `>log 2>&1` does. */
@@ -74,6 +75,8 @@ export const gitCli: Vcs = {
   commitExists: (repo, ref) => git(repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`).status === 0,
   addWorktree: (repo, args, log) => toLog("git", ["-C", repo, "worktree", "add", ...args], repo, log) === 0,
   head: (dir) => git(dir, "rev-parse", "HEAD").stdout.trim(),
+  mainRepo,
+  snapshot,
   mergeBase: (repo, a, b) => git(repo, "merge-base", a, b).stdout.trim(),
   setAside,
   putBack,

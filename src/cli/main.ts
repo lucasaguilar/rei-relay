@@ -14,7 +14,8 @@ import { compose } from "./compose.js";
 
 const USAGE = `Usage:
   rei-relay new <KEY> --repo <path> (--text "<task>" | --file <path>) [--base <ref>] [--verify "<cmd>"]
-                               [--workflow <name>] [--branch <branch>]
+                               [--workflow <name>] [--branch <branch> | --working]
+                               --working: review the folder's uncommitted work (--repo may be a worktree)
   rei-relay step <KEY> <step>      intake | worktree | analyze | plan | implement | verify | scope | audit | fix
   rei-relay workflows              the workflows you can pick, and their steps
   rei-relay run <KEY>              the next steps, until an approval, a failure or the end
@@ -40,6 +41,7 @@ function parseNew(args: string[]): NewRunArgs {
   if (!key) throw new Refusal("new: missing <KEY>");
   const parsed: Record<string, string> = { key };
   for (let i = 0; i < rest.length; i += 2) {
+    if (rest[i] === "--working") { parsed.working = "1"; i -= 1; continue; } // a flag: no value
     const name = NEW_OPTIONS[rest[i] ?? ""];
     if (!name) throw new Refusal(`new: unknown option ${rest[i]}`);
     parsed[name] = rest[i + 1] ?? "";

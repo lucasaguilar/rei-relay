@@ -204,6 +204,58 @@ terminal, and `rei-relay approve` refuses. `rei-relay step $K <step>` still runs
 
 When a step fails, its line says why and where to look (`logs/<step>.err`, `verify.log`).
 
+## Use cases
+
+rei-relay can do the whole task, or check work done by you or your own agents. Each case is one
+`new` and one `run`; follow it in `serve` or with `rei-relay report KEY`.
+
+**A task, done by the agents.** The ticket goes in, a branch with checked code comes out:
+
+```bash
+rei-relay new PROJ-123 --repo ~/www/project --file PROJ-123.md
+rei-relay run PROJ-123
+```
+
+**Your work in progress, before you commit it.** You (or Claude, or REI) worked in a folder and
+want a verdict before committing. `--working` takes the folder as it is now (changed files and new
+ones, what `.gitignore` leaves out stays out) as a commit of rei-relay's own, made with a
+temporary index: your files, what you staged, your branch and your HEAD don't move. The folder can
+be the repo or one of its worktrees. The change reviewed is what isn't committed; add `--base main`
+to review the branch's commits too.
+
+```bash
+rei-relay new PROJ-123-WIP --repo ~/www/worktrees/project/PROJ-123 --file PROJ-123.md --working
+rei-relay run PROJ-123-WIP
+```
+
+Like any review, it judges the folder as it was when the run started: what you change after is
+not in it. Start another run to review it again. The snapshot is kept at `refs/rei-relay/<KEY>`
+in the repo, so git doesn't collect it; `git update-ref -d refs/rei-relay/<KEY>` drops it.
+
+**A branch already written**, yours or a teammate's, committed:
+
+```bash
+rei-relay new FIX-LOGIN --repo ~/www/project --file PROJ-123.md --workflow review --branch fix/login --base main
+rei-relay run FIX-LOGIN
+```
+
+**A pull request.** Fetch it as a branch, without switching yours, then review that branch against
+the PR's target. On GitHub:
+
+```bash
+git -C ~/www/project fetch origin pull/123/head:pr-123
+gh pr view 123 --repo owner/project >pr-123.md        # or the ticket the PR is for
+rei-relay new PR-123 --repo ~/www/project --file pr-123.md --workflow review --branch pr-123 --base main
+rei-relay run PR-123
+```
+
+`verify` runs the PR's code and tests on your machine: review this way the PRs of people you
+trust. Give `--base` the branch the PR goes into: without it, the base is the branch you have
+checked out.
+
+In every review the measure is the task: a ticket with acceptance criteria gives the auditor
+something exact to check. A review has no plan, so it has no scope check.
+
 ## Reviewing a run
 
 ```bash

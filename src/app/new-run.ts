@@ -18,6 +18,8 @@ export interface NewRunArgs {
   readonly verify?: string;
   readonly workflow?: string;
   readonly branch?: string;
+  /** Review the folder's uncommitted work: --repo is the folder, which may be a worktree. */
+  readonly working?: string;
 }
 
 /** A size limit for the task, not the model's window: a big diff is audited worse. */
@@ -43,8 +45,11 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   const badKey = keyProblem(key);
   if (badKey) throw new Refusal(`new: ${badKey}`);
   if (!args.repo) throw new Refusal("new: --repo is required");
-  const repo = resolve(args.repo);
-  if (!ctx.files.isDir(repo) || !ctx.vcs.isRepo(repo)) throw new Refusal(`new: ${repo} is not a git repository`);
+  const folder = resolve(args.repo);
+  if (!ctx.files.isDir(folder) || !ctx.vcs.isRepo(folder)) throw new Refusal(`new: ${folder} is not a git repository`);
+  if (args.working && args.branch) throw new Refusal("new: --working reviews the folder's own work: use --working or --branch, not both");
+  // A run belongs to its repo, even when its work was taken from one of the repo's worktrees.
+  const repo = args.working ? ctx.vcs.mainRepo(folder) : folder;
   if (!args.text && !args.file) throw new Refusal("new: give the task with --text or --file");
   if (args.text && args.file) throw new Refusal("new: use --text or --file, not both");
   const existing = ctx.index.lookup(key);
@@ -54,13 +59,16 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   const verify = args.verify || project.get("RELAY_VERIFY") || "";
 
   // Checked before anything is written: a bad workflow or agent must not leave half a run behind.
-  const workflow = args.workflow || DEFAULT_WORKFLOW;
+  const workflow = args.workflow || (args.working ? "review" : DEFAULT_WORKFLOW);
   const wf = findWorkflow(ctx, workflow);
   const check = checkWorkflow(wf.values, wf.path);
   for (const w of check.warnings) ctx.output.err(`rei-relay: ${w}`);
   if (check.error) throw new Refusal(check.error);
   const steps = wf.values.get("STEPS") ?? "";
-  if (wf.values.get("BRANCH") === "required") {
+  if (args.working && wf.values.get("BRANCH") !== "required") {
+    throw new Refusal(`new: --working is for workflows that review work already done, like review; ${workflow} implements`);
+  }
+  if (wf.values.get("BRANCH") === "required" && !args.working) {
     if (!args.branch) throw new Refusal(`new: the ${workflow} workflow audits an existing branch: pass --branch <branch>`);
     if (!ctx.vcs.commitExists(repo, args.branch)) throw new Refusal(`new: no branch ${args.branch} in ${repo}`);
   } else if (args.branch) {
@@ -68,6 +76,13 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   }
   const resolved = resolveAgents(steps.split(/\s+/), { env: ctx.env, workflow: wf.values, settings: ctx.settings });
   if (resolved.error) throw new Refusal(resolved.error);
+
+  // The snapshot comes last of the checks: it is the one that writes something (a ref in the repo).
+  let snapshot: string | undefined;
+  if (args.working) {
+    snapshot = ctx.vcs.snapshot(folder, `refs/rei-relay/${key}`);
+    if (!snapshot) throw new Refusal(`new: nothing uncommitted in ${folder} to review`);
+  }
 
   const runsDir = setting(ctx, "RELAY_RUNS_DIR", DEFAULT_RUNS_DIR);
   const dir = join(expandPath(runsDir, repo, ctx.paths.userHome), key);
@@ -86,7 +101,8 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   const meta: Array<[string, string]> = [
     ["KEY", key],
     ["REPO", repo],
-    ["BASE", args.base || ctx.vcs.currentBranch(repo)],
+    // Without --base, --working reviews what isn't committed: the folder's HEAD is the base.
+    ["BASE", args.base || (args.working ? ctx.vcs.head(folder) : ctx.vcs.currentBranch(repo))],
   ];
   if (verify) meta.push(["VERIFY", verify]);
   // The project's rules as they were when the run started: a later edit to .rei-relay/config
@@ -94,6 +110,7 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   meta.push(["DIFF_MAX_CHARS", project.get("RELAY_DIFF_MAX_CHARS") || DEFAULT_DIFF_MAX_CHARS]);
   meta.push(["WORKFLOW", workflow], ["STEPS", steps]);
   if (args.branch) meta.push(["BRANCH", args.branch]);
+  if (snapshot) meta.push(["BRANCH", snapshot], ["WORKING", folder]);
   if (wf.values.get("ALLOW_SELF_AUDIT") === "1") meta.push(["SELF_AUDIT", "allowed"]);
   for (const step of AGENT_STEPS) meta.push([`AGENT_${upper(step)}`, resolved.agents[step]]);
   run.write("meta", meta.map(([k, v]) => `${k}=${v}\n`).join(""));

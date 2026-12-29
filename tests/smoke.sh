@@ -552,6 +552,36 @@ rm -rf "$T/repo/node_modules"
 check "report names the workflow" 'grep -q "review" "$T/runs/REVIEW/report.html" && grep -q "workflow" "$T/runs/REVIEW/report.html"'
 check "report says a run is stopped when the audit asked for changes and no fix comes" 'grep -q "review AUDIT.md yourself" "$T/runs/REVIEW/report.html"'
 
+echo "# --working: review what isn't committed yet, without moving anything of yours"
+# The person's own worktree, on their branch, with work in progress: a changed file and a new one.
+echo "by hand, then more" >"$T/someones-wt/a.txt"
+echo "brand new" >"$T/someones-wt/b.txt"
+mkdir -p "$T/someones-wt/node_modules/dep"; echo "node_modules/" >>"$T/repo/.git/info/exclude"
+STATUS_BEFORE="$(git -C "$T/someones-wt" status --porcelain)"; HEAD_BEFORE="$(git -C "$T/someones-wt" rev-parse HEAD)"
+check "--working can't be mixed with --branch" \
+  '! "$RELAY" new WKBOTH --repo "$T/someones-wt" --text x --working --branch manual/a-txt >"$T/wk.out" 2>&1 && grep -q "not both" "$T/wk.out"'
+"$RELAY" new WORKING --repo "$T/someones-wt" --text "a.txt says more, and b.txt exists" --verify "test -f b.txt" --working >"$T/wk.out" 2>&1
+check "--working starts a review run of the folder as it is now" \
+  'grep -qx "WORKFLOW=review" "$T/runs/WORKING/meta" && grep -qx "WORKING=$T/someones-wt" "$T/runs/WORKING/meta"'
+check "... and the run belongs to the repo, not to the worktree it was taken from" \
+  '[[ "$(cd "$(sed -n "s/^REPO=//p" "$T/runs/WORKING/meta")" && pwd -P)" == "$(cd "$T/repo" && pwd -P)" ]]'
+echo "in progress" >"$T/repo/wk-main.txt"
+"$RELAY" new WKMAIN --repo "$T/repo" --text x --working >/dev/null 2>&1 || true
+rm -f "$T/repo/wk-main.txt"
+check "... and a repo's own folder keeps the name it was given" 'grep -qx "REPO=$T/repo" "$T/runs/WKMAIN/meta"'
+check "... leaving the folder's files, index, branch and HEAD as they were" \
+  '[[ "$(git -C "$T/someones-wt" status --porcelain)" == "$STATUS_BEFORE" && "$(git -C "$T/someones-wt" rev-parse HEAD)" == "$HEAD_BEFORE" && "$(git -C "$T/someones-wt" branch --show-current)" == manual/a-txt ]]'
+check "... and the snapshot is kept, so git never collects it" 'git -C "$T/repo" rev-parse --verify -q refs/rei-relay/WORKING >/dev/null'
+for s in intake worktree; do "$RELAY" step WORKING "$s" >/dev/null 2>&1; done
+expect_pass "--working: verify sees the new file" WORKING verify
+"$RELAY" step WORKING audit >/dev/null 2>&1 || true
+check "... the change is what isn't committed: the new file and the edit, not the branch's commits" \
+  'grep -q "+brand new" "$T/runs/WORKING/change.diff" && grep -q "+by hand, then more" "$T/runs/WORKING/change.diff" && ! grep -q "^+by hand$" "$T/runs/WORKING/change.diff"'
+check "... and nothing ignored is part of it" '! grep -q node_modules "$T/runs/WORKING/change.diff"'
+git -C "$T/someones-wt" checkout -q -- a.txt; rm -rf "$T/someones-wt/b.txt" "$T/someones-wt/node_modules"
+check "--working refuses a folder with nothing uncommitted" \
+  '! "$RELAY" new WKCLEAN --repo "$T/someones-wt" --text x --working >"$T/wk.out" 2>&1 && grep -q "nothing uncommitted" "$T/wk.out"'
+
 echo "# configuration: user file, project file, environment"
 mkdir -p "$HOME/.config/rei-relay" "$T/repo/.rei-relay"
 printf '%s\n' "# personal settings" "RELAY_RUNS_DIR=~/myruns/{repo}" "RELAY_REI=$T/bin/rei" \

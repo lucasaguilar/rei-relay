@@ -39,6 +39,11 @@ export interface Vcs {
   /** Creates a worktree; the command's output goes to <log>. Returns false when it failed. */
   addWorktree(repo: string, args: readonly string[], log: string): boolean;
   head(dir: string): string;
+  /** The repo a folder belongs to: the folder itself, or the main checkout of the worktree it is. */
+  mainRepo(dir: string): string;
+  /** <dir>'s uncommitted work as a commit, kept at <ref>, with nothing of the folder's moved.
+   *  Undefined when nothing is uncommitted. */
+  snapshot(dir: string, ref: string): string | undefined;
   mergeBase(repo: string, a: string, b: string): string;
   /** Tracked and untracked files changed since <base>, but none under the <ignored> folders. */
   changedFiles(worktree: string, base: string, ignored: readonly string[]): string[];
