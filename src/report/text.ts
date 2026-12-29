@@ -93,6 +93,11 @@ const en = {
     workflowLabel: "workflow (to do it)",
     note: "The request is saved as the run's SOURCE.md; then Run, from its page.",
   },
+  why: "why, from",
+  wholeLog: "the whole log",
+  logs: "Logs",
+  logsNote: "What each step's commands and agents wrote. Each opens live: it follows the log while the step writes it.",
+  logLive: "Live: the page follows the log while the step writes it.",
   unchecked: "The code in the worktree changed after it was checked: what you'd commit is not what was verified. 'rei-relay run' checks it again.",
   stages: {
     label: "Stages",
@@ -206,6 +211,11 @@ const es: typeof en = {
     workflowLabel: "workflow (al hacerlo)",
     note: "El pedido queda como el SOURCE.md de la corrida; después, Correr, desde su página.",
   },
+  why: "por qué, según",
+  wholeLog: "ver el log completo",
+  logs: "Logs",
+  logsNote: "Lo que escribieron los comandos y agentes de cada paso. Cada uno se abre en vivo: sigue el log mientras el paso escribe.",
+  logLive: "En vivo: la página sigue el log mientras el paso escribe.",
   unchecked: "El código del worktree cambió después de verificarlo: lo que commitearías no es lo que se verificó. 'rei-relay run' lo vuelve a chequear.",
   stages: {
     label: "Etapas",

@@ -77,6 +77,7 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .controls button:disabled{opacity:.5;cursor:wait}
 .controls button.secondary{color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);margin-left:6px}
 .nr-step{padding:10px 0;border-bottom:1px solid var(--line-2)}.nr-step>b{display:block;margin-bottom:8px;font:600 14px var(--sans)}
+.why{margin:8px 0}.why pre{margin:6px 0;border-color:var(--err)}.logs a.pick{display:inline-block;font:12px var(--mono);margin:4px 4px 0 0;padding:4px 8px;border:1px solid var(--line-2);border-radius:6px}pre.log{white-space:pre-wrap;word-break:break-word}
 .nr-recent{margin-top:8px}.nr-recent button.pick,#nr-browser button{font:12px var(--mono);color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;padding:4px 8px;margin:4px 4px 0 0}
 #nr-browser{margin-top:8px;max-height:260px;overflow:auto;padding:6px;border:1px solid var(--line-2);border-radius:8px;background:var(--well)}#nr-browser button.git{border-color:var(--accent)}
 #nr-folder{width:min(560px,100%)}.nr-action{margin-top:10px}.nr-action p{margin:4px 0 0}.controls details{margin-top:6px;font:12px var(--mono);color:var(--dim)}
@@ -98,6 +99,8 @@ export const fmtSecs = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}m
 export interface Links {
   readonly live: boolean;
   run(key: string, dir: string): string;
+  /** A log of the run: a live page from serve, the file itself in a static report. */
+  log(key: string, dir: string, name: string): string;
   index(): string | undefined;
 }
 

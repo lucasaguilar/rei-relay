@@ -17,8 +17,9 @@ export interface RunSpec {
 
 export function run(spec: RunSpec = {}): RunSnapshot {
   const steps: StepRecord[] = (spec.history ?? []).map((h, i) => {
-    const [step = "", result = ""] = h.split(" ");
-    return { at: `t${i}`, step, result, seconds: 1, detail: "" };
+    // Anything after the result is the step's detail: "intake fail rei failed, see logs/intake.err".
+    const [step = "", result = "", ...detail] = h.split(" ");
+    return { at: `t${i}`, step, result, seconds: 1, detail: detail.join(" ") };
   });
   const files: Partial<Record<RunFile, { mtimeMs: number; size: number }>> = {};
   for (const [name, v] of Object.entries(spec.files ?? {})) {

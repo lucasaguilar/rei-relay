@@ -5,10 +5,11 @@
 import { join } from "node:path";
 import { indexPage as renderIndex } from "../report/index-page.js";
 import type { Controls, Links, NewRunForm } from "../report/page.js";
-import { runPage as renderRun } from "../report/run-page.js";
+import { LOG_NAME } from "../report/logs.js";
+import { logPage as renderLog, runPage as renderRun } from "../report/run-page.js";
 import { text } from "../report/text.js";
 import type { RunSource } from "../report/view.js";
-import type { Context } from "./context.js";
+import { Refusal, type Context } from "./context.js";
 import { holderOf } from "./run-lock.js";
 import { changedSinceChecked } from "./tree.js";
 
@@ -25,18 +26,33 @@ import { findRun } from "./run-step.js";
 function source(ctx: Context, dir: string): RunSource {
   const run = ctx.openRun(dir);
   return {
-    dir, snapshot: run.snapshot(), read: (f) => run.read(f) ?? "", files: ctx.files.list(dir), busy: holderOf(ctx, run) !== undefined,
+    dir, snapshot: run.snapshot(), read: (f) => run.read(f) ?? "", files: ctx.files.list(dir),
+    logs: ctx.files.list(join(dir, "logs")).filter((n) => LOG_NAME.test(n)), busy: holderOf(ctx, run) !== undefined,
     unchecked: changedSinceChecked(ctx, run),
     where: whereOf(ctx, run.meta().get("WORKTREE")),
   };
 }
 
-const fileLinks: Links = { live: false, run: (_key, dir) => `file://${join(dir, "report.html")}`, index: () => undefined };
-export const serverLinks: Links = { live: true, run: (key) => `/run/${encodeURIComponent(key)}`, index: () => "/" };
+const fileLinks: Links = {
+  live: false, run: (_key, dir) => `file://${join(dir, "report.html")}`, index: () => undefined,
+  log: (_key, dir, name) => `file://${join(dir, "logs", name)}`,
+};
+export const serverLinks: Links = {
+  live: true, run: (key) => `/run/${encodeURIComponent(key)}`, index: () => "/",
+  log: (key, _dir, name) => `/run/${encodeURIComponent(key)}/log/${encodeURIComponent(name)}`,
+};
 
 /** The page of the run named <key>; a Refusal if there is none. */
 export const runPage = (ctx: Context, key: string, lang: string, links: Links = serverLinks, controls?: Controls): string =>
   renderRun(source(ctx, findRun(ctx, key)), text(lang), links, controls);
+
+/** One log of the run named <key>, whole; a Refusal if the run or the log isn't there. */
+export function logPage(ctx: Context, key: string, name: string, lang: string): string {
+  const dir = findRun(ctx, key);
+  // Only a name serve itself listed in logs/: never a path a request made up.
+  if (!LOG_NAME.test(name) || !ctx.files.list(join(dir, "logs")).includes(name)) throw new Refusal(`no log named ${name} in ${key}`);
+  return renderLog(key, name, ctx.openRun(dir).read(`logs/${name}`) ?? "", text(lang), serverLinks);
+}
 
 export function indexPage(ctx: Context, lang: string, links: Links = serverLinks, form?: NewRunForm): string {
   const runs = ctx.index.list().map((e) => ({ key: e.key, run: source(ctx, e.dir) }));

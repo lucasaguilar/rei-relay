@@ -3,6 +3,8 @@
 
 export const PAGE_JS = `(() => {
   const me = document.currentScript, version = me.dataset.version, src = me.dataset.src;
+  // A log's page opens at its end, where the step is writing; reloaded, it goes there again.
+  if (document.querySelector("pre.log")) addEventListener("load", () => scrollTo(0, document.body.scrollHeight));
   // Never reload over what the person is writing: a pasted ticket would be lost.
   // Only what is on screen: an editor's hidden box holds the document, not something being typed.
   const typing = () => [...document.querySelectorAll("input, textarea")]

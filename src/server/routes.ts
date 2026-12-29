@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { controlsFor } from "../app/actions.js";
 import { Refusal, type Context } from "../app/context.js";
 import { newRunForm } from "../app/new-from-page.js";
-import { indexPage, runPage, serverLinks } from "../app/report.js";
+import { indexPage, logPage, runPage, serverLinks } from "../app/report.js";
 import { post, type ServerState } from "./actions.js";
 import { PAGE_JS } from "./page-script.js";
 
@@ -63,6 +63,17 @@ export function route(ctx: Context, req: Request, state: ServerState): Response 
     const form = state.pairing ? { ...newRunForm(ctx, state.pairing.knows(req.cookie)), choose: !!state.folderWindow } : undefined;
     const page = indexPage(ctx, state.lang, serverLinks, form);
     return path === "/" ? html(live(page, "/version")) : version(page);
+  }
+  const lg = /^\/run\/([^/]+)\/log\/([^/]+)(\/version)?$/.exec(path);
+  if (lg) {
+    try {
+      const [key, name] = [decodeURIComponent(lg[1] as string), decodeURIComponent(lg[2] as string)];
+      const page = logPage(ctx, key, name, state.lang);
+      return lg[3] ? version(page) : html(live(page, `/run/${encodeURIComponent(key)}/log/${encodeURIComponent(name)}/version`));
+    } catch (e) {
+      if (e instanceof Refusal || e instanceof URIError) return plain(404, e instanceof Refusal ? e.message : "not found");
+      throw e;
+    }
   }
   const m = /^\/run\/([^/]+)(\/version)?$/.exec(path);
   if (!m) return plain(404, "not found");

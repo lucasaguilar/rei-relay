@@ -17,6 +17,7 @@ prompt="\${@: -1}"
 echo "\$1" >>"$T/state/rei-subcommands"
 case "\$prompt" in
   "Implement the approved plan"*) date +%s%N >>a.txt; echo "rei implemented" ;;
+  "Turn the source"*CANTREACH*) printf '\\033[33m⚠️  cannot reach lmstudio server\\033[0m\\n' >&2; exit 1 ;;
   "Turn the source"*DRAFTME*) printf '# K: t\n\nSTATUS: draft\n\n## Acceptance criteria\n- [ ] AC1: a.txt exists\n' ;;
   "Turn the source"*) printf '# K: t\n\nSTATUS: ready\n\n## Acceptance criteria\n- [ ] AC1: a.txt exists\n' ;;
   "You are analyzing"*) printf 'ok\nSTATUS: ready\n' ;;
@@ -630,6 +631,19 @@ PORT="$(sed -n 's#.*http://127.0.0.1:\([0-9]*\)/.*#\1#p' "$T/serve.out")"
 URL="http://127.0.0.1:$PORT"
 get() { curl -s -o "$T/body" -D "$T/headers" -w '%{http_code}' "$@"; }
 check "serve listens on 127.0.0.1, on the port it says" '[[ -n $PORT && "$(get "$URL/")" == 200 ]]'
+# A step that fails names its log; the page shows why from it, and every log is a link away.
+"$RELAY" new CANT --repo "$T/repo" --text "CANTREACH add a.txt" --verify true >/dev/null 2>&1
+"$RELAY" step CANT intake >/dev/null 2>&1 || true
+check "a failed step's page says why, from the log it names, colours left out" \
+  '[[ "$(get "$URL/run/CANT")" == 200 ]] && grep -q "cannot reach lmstudio server" "$T/body" && ! grep -q "\[33m" "$T/body"'
+check "... with each of the run's logs a link away" 'grep -q "href=\"/run/CANT/log/intake.err\"" "$T/body"'
+check "a log has a page of its own, live" \
+  '[[ "$(get "$URL/run/CANT/log/intake.err")" == 200 ]] && grep -q "cannot reach lmstudio server" "$T/body" && grep -q "data-src=\"/run/CANT/log/intake.err/version\"" "$T/body"'
+check "... and serve shows only the run's own logs" \
+  '[[ "$(get "$URL/run/CANT/log/..%2Fmeta")" == 404 && "$(get "$URL/run/CANT/log/nope.err")" == 404 && "$(get "$URL/run/NOPE/log/intake.err")" == 404 ]]'
+check "the static report links the log file itself" \
+  'grep -q "href=\"file://[^\"]*/logs/intake.err\"" "$("$RELAY" report CANT)"'
+get "$URL/" >/dev/null # the checks below read the index page
 check "... with an index of every run, linked to their pages" 'grep -q "href=\"/run/HAPPY\"" "$T/body"'
 check "... where nothing runs but its own script" \
   'grep -qi "^content-security-policy:.*script-src .self." "$T/headers" && ! grep -q "<script>" "$T/body"'

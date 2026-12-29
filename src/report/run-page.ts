@@ -4,6 +4,7 @@
 // escaped before it reaches the page: a ticket that contains <script> must show the tag, not run it.
 
 import { basename } from "../domain/config.js";
+import { failedLog, LOG_COLOUR, logTail } from "./logs.js";
 import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
 import { fmtSecs, page, pairingBox, pill, resultCls, type Controls, type Links } from "./page.js";
 import type { Text } from "./text.js";
@@ -39,6 +40,32 @@ function whereLine(repo: string, where: v.RunSource["where"], t: Text): string {
   return parts.length ? `<div class="where">${parts.join(" · ")}</div>` : "";
 }
 
+// Why the last step failed, from the log it names: the person reads the cause where the failure is,
+// without going to find a file. Only the end: the cause is what a step writes last.
+function why(run: v.RunSource, t: Text, links: Links): string {
+  const path = failedLog(run.snapshot);
+  const tail = path ? logTail(run.read(path)) : "";
+  if (!path || !tail) return "";
+  const key = run.snapshot.meta.get("KEY") || basename(run.dir);
+  // A log in logs/ has a page of its own; verify's is under Evidence, further down.
+  const whole = path.startsWith("logs/") ? `<a href="${esc(links.log(key, run.dir, path.slice(5)))}">${esc(t.wholeLog)}</a>` : "";
+  return `<div class="why"><span class="mut">${esc(t.why)} <code>${esc(path)}</code></span><pre>${esc(tail)}</pre>${whole}</div>`;
+}
+
+function logList(run: v.RunSource, t: Text, links: Links): string {
+  if (!run.logs?.length) return "";
+  const key = run.snapshot.meta.get("KEY") || basename(run.dir);
+  return `<h2>${esc(t.logs)}</h2><p class="mut">${esc(t.logsNote)}</p><div class="logs">` +
+    run.logs.map((n) => `<a class="pick" href="${esc(links.log(key, run.dir, n))}">${esc(n)}</a>`).join(" ") + `</div>`;
+}
+
+/** One log, whole but for its colours: served live, so it grows as the step writes it. */
+export function logPage(key: string, name: string, log: string, t: Text, links: Links): string {
+  const body = `<a class="back" href="${esc(links.run(key, ""))}">← ${esc(key)}</a>` +
+    `<h1>${esc(name)}</h1><p class="mut">${esc(t.logLive)}</p><pre class="log">${esc(log.replace(LOG_COLOUR, ""))}</pre>`;
+  return page(t, `${name} · ${key} · rei-relay`, body);
+}
+
 function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): string {
   const { meta } = run.snapshot;
   const m = (k: string) => meta.get(k) ?? "";
@@ -53,7 +80,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links): 
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
     whereLine(m("REPO"), run.where, t) +
-    `<div class="state ${cls}">${esc(state)}</div>` +
+    `<div class="state ${cls}">${esc(state)}</div>` + why(run, t, links) +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
@@ -143,7 +170,7 @@ function editor(c: Controls | undefined, file: string | undefined, content: stri
 
 function evidence(run: v.RunSource, t: Text, open?: string, c?: Controls): string {
   const log = run.read("verify.log");
-  const verify = run.read("verify-summary.txt") || (log ? log.split("\n").slice(-25).join("\n") : "");
+  const verify = (run.read("verify-summary.txt") || (log ? log.split("\n").slice(-25).join("\n") : "")).replace(LOG_COLOUR, "");
   const extraAudits = run.files.filter((f) => /^AUDIT-.+\.md$/.test(f));
   const items: [string, string | undefined, string?][] = [
     [t.ev.task, "TASK.md"], [t.ev.source, "SOURCE.md"], [t.ev.analysis, "ANALYSIS.md"], [t.ev.plan, "PLAN.md"],
@@ -170,6 +197,6 @@ export function runPage(run: v.RunSource, t: Text, links: Links, c?: Controls): 
   // The file waiting for your approval is open, so you read it where you approve it.
   const open = c?.approve ? GATE_FILE[c.approve.gate] : undefined;
   const body = header(run, rs, t, links) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
-    stepsTable(rs, t) + evidence(run, t, open, c) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
+    stepsTable(rs, t) + evidence(run, t, open, c) + logList(run, t, links) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
   return page(t, `${run.snapshot.meta.get("KEY") ?? "run"} · rei-relay`, body);
 }

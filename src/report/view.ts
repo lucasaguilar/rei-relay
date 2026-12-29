@@ -15,6 +15,8 @@ export interface RunSource {
   readonly snapshot: RunSnapshot;
   read(file: string): string;
   readonly files: readonly string[];
+  /** The names in the run's logs/ folder. */
+  readonly logs?: readonly string[];
   /** Something holds the run's lock now: a step of it is running. */
   readonly busy?: boolean;
   /** Where the run works: its worktree as it is now, and the branch checked out there. */
