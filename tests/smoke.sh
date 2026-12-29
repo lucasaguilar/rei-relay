@@ -102,6 +102,9 @@ P="$T/runs/HAPPY/logs/audit.prompt"
 check "the auditor gets verify's result" '[[ -f $P ]] && grep -q "test -f a.txt" "$P" && grep -q "exit 0" "$P"'
 check "the auditor gets the implementer's report, marked unverified" \
   'grep -q "^done$" "$P" && grep -qi "not verified" "$P"'
+# Any auditor, not only REI (whose own role asks for it): the verdict line is what audit reads.
+check "the auditor is told the exact verdict line audit reads" \
+  'grep -qx "    VERDICT: pass" "$P" && grep -qx "    VERDICT: changes" "$P"'
 
 echo "# after fix, audit needs a new verify and scope"
 start_run FIX
