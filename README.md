@@ -211,6 +211,15 @@ A run's page offers only what `rei-relay run` would do next:
   you read: if `PLAN.md` changed since the page showed it, the approval is refused until you
   reload and read it again. `steps.tsv` records it as `by hand, in a paired browser`.
 
+**Edit**, under the document a run waits on you for, lets you change and save it right there:
+`TASK.md` when the task waits for your approval or the analysis asked you questions, `PLAN.md`
+when the plan waits for yours, and your `NOTES.md` at any time. Nothing else: what agents and
+checks wrote (`AUDIT.md`, `IMPLEMENT.md`, `verify.log`, `steps.tsv`) is the evidence, and evidence
+isn't edited. A save is refused if the file changed since the page showed it, or while something
+moves the run, and `steps.tsv` records it (`edit-plan ... by hand, in a paired browser`). The same
+rules as editing by hand apply after: a TASK.md answered makes `run` analyze again, and you approve
+the plan as you left it.
+
 Approving stays a person's: the code goes to the terminal itself, never to `serve`'s output, so
 an agent that starts `serve` (with no terminal, it gets a read-only page) or reads its output
 doesn't see it. Five wrong codes lock pairing until `serve` restarts. Every button is a POST that

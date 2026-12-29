@@ -138,6 +138,7 @@ The same idea, with file times instead of history, covers approvals: a PLAN.md e
 | Add a setting | `domain/config.ts`: put the key in `USER_KEYS` or `PROJECT_KEYS`. A key that names a program or a command is the user's, never the project's: cloning a repo must not choose what runs on your machine |
 | Notify somewhere new | Usually a command in `RELAY_NOTIFY`; a built-in one goes in `adapters/terminal.ts` |
 | Change a page | `src/report/`: `view.ts` reads the run, `run-page.ts` and `index-page.ts` draw it, `text.ts` holds its words in each language |
+| Change what a page may edit | `app/actions.ts` `editableFiles`: the document the gate waits on (from `nextStep`) and NOTES.md, never an agent's or a check's output. `saveFromPage` checks the hash and holds the run's lock while it writes |
 | Change what the New run form may pick | `app/new-from-page.ts`: the repos (`knownRepos`), what may be added (`addRepoFromPage`: a git repo's root, inside your home) and suggested (`repoSuggestions`), and the checks before it calls the same `newRun` as the command |
 | Add to `serve` (a route, a button) | A route in `src/server/routes.ts`, a button in `src/server/actions.ts`, both calling an `app/` function, so the page and the command do the same thing. What a page offers comes from `app/actions.ts` `controlsFor`, which asks `nextStep`: a button never offers what the command wouldn't do. Anything that changes a run sits behind pairing |
 
