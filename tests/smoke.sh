@@ -259,6 +259,19 @@ red_run REDDIRTY '[ -s a.txt ]' "[ -e a.txt ] || echo x >left-behind.txt; $LOOP"
 check "a check that leaves the worktree different fails verify, and keeps the change" \
   '[[ "$(tail -1 "$T/runs/REDDIRTY/steps.tsv" | cut -f3)" == fail ]] && grep -q "worktree differs" "$T/out" && [[ -e $T/runs/REDDIRTY/aside/kept/a.txt ]]'
 
+# In a.test.js, which the verify command doesn't run: what counts is what the diff shows.
+red_run REDFOCUS '[ -s a.txt ]'
+printf '%s\n' 'it.only("x", () => {});' >"$WT_R/a.test.js"
+"$RELAY" step REDFOCUS verify >"$T/out" 2>&1 || true
+check "a test focused with .only fails verify: the other tests didn't run" \
+  '[[ "$(tail -1 "$T/runs/REDFOCUS/steps.tsv" | cut -f3)" == fail ]] && grep -q "focused.*a.test.js: it.only(" "$T/out"'
+
+red_run REDSKIP '[ -s a.txt ]'
+printf '%s\n' '  it.skip("slow", () => {});' '  // it.only( in a comment focuses nothing' >"$WT_R/a.test.js"
+expect_pass "a test skipped passes verify, as it may be right" REDSKIP verify
+check "... but it is said, to you and to the auditor" \
+  'grep -q "1 test change to look at" "$T/out" && grep -q "Test changes to look at" "$T/runs/REDSKIP/verify-summary.txt" && grep -q "a.test.js: skips a test" "$T/runs/REDSKIP/verify-summary.txt"'
+
 red_run REDOFF 'true'
 RELAY_CHECK_NEW_TESTS=0 "$RELAY" step REDOFF verify >/dev/null 2>&1 || true
 check "RELAY_CHECK_NEW_TESTS=0 turns the check off" '[[ "$(tail -1 "$T/runs/REDOFF/steps.tsv" | cut -f3)" == pass ]]'

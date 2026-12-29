@@ -11,7 +11,7 @@ import { diffTooBig } from "../domain/gates.js";
 import type { StepName } from "../domain/workflow.js";
 import { inWorkflow } from "../domain/workflow.js";
 import type { RunStore } from "../ports/index.js";
-import { checkNewTests } from "./new-tests.js";
+import { checkNewTests, lookAtTestChanges } from "./new-tests.js";
 import { recordChecked } from "./tree.js";
 import { Refusal, setting, type Context } from "./context.js";
 import { DEFAULT_DIFF_MAX_CHARS } from "./new-run.js";
@@ -152,10 +152,15 @@ function verify(ctx: Context, run: RunStore): StepResult {
   const summary = `Command: ${command}\nResult: exit ${code}\nLast lines of its output:\n${tail}`;
   run.write("verify-summary.txt", summary);
   if (code !== 0) return fail(`'${command}' exited ${code}, see verify.log`);
+  const looks = lookAtTestChanges(ctx, run, wt);
+  if (!looks.ok) {
+    run.write("verify-summary.txt", `${summary}${looks.summary}`);
+    return fail(looks.detail ?? looks.summary);
+  }
   const tests = checkNewTests(ctx, run, command, wt);
-  run.write("verify-summary.txt", `${summary}${tests.summary}\n`);
+  run.write("verify-summary.txt", `${summary}${tests.summary}\n${looks.summary}`);
   if (!tests.ok) return fail(tests.detail ?? tests.summary);
-  return pass(tests.detail);
+  return pass([tests.detail, looks.detail].filter(Boolean).join("; ") || undefined);
 }
 
 function scope(ctx: Context, run: RunStore): StepResult {

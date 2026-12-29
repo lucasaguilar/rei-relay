@@ -6,6 +6,7 @@
 // Then the change is put back, and its fingerprint must be what verify saw.
 
 import { ignoredOf } from "../domain/agents.js";
+import { testChanges } from "../domain/test-changes.js";
 import { splitTests } from "../domain/test-files.js";
 import type { RunStore } from "../ports/index.js";
 import { setting, type Context } from "./context.js";
@@ -21,6 +22,22 @@ export interface NewTestsCheck {
 
 const named = (files: readonly string[]): string =>
   files.length <= 5 ? files.join(", ") : `${files.slice(0, 5).join(", ")} and ${files.length - 5} more`;
+
+/**
+ * Changes to the tests that let verify pass without testing more. A focused test fails verify;
+ * the rest are for the auditor to weigh, since a task may ask for them.
+ */
+export function lookAtTestChanges(ctx: Context, run: RunStore, wt: string): NewTestsCheck {
+  const meta = run.meta();
+  const { focused, notes } = testChanges(ctx.vcs.fullDiff(wt, meta.get("BASE_SHA") ?? "", ignoredOf(meta)));
+  const listed = notes.length === 0 ? "" : `Test changes to look at, each must be what the task asks for:\n${notes.map((n) => `- ${n}\n`).join("")}`;
+  if (focused.length > 0) {
+    const why = `a test is focused, so the others didn't run: ${focused.join(", ")}`;
+    return { ok: false, detail: why, summary: `Focused tests: ${focused.join(", ")}\n${listed}` };
+  }
+  const n = notes.length;
+  return n === 0 ? { ok: true, summary: "" } : { ok: true, detail: `${n} test change${n === 1 ? "" : "s"} to look at`, summary: listed };
+}
 
 /** Where a change waits while the check runs on the base's code. */
 const asideDir = (run: RunStore): string => run.path("aside");
