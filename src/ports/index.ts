@@ -120,6 +120,8 @@ export interface Files {
   symlink(target: string, path: string): void;
   /** The entries of a folder, sorted; none when it doesn't exist. */
   list(dir: string): string[];
+  /** Deletes a folder and all it holds. */
+  removeTree(path: string): void;
 }
 
 export interface Clock {

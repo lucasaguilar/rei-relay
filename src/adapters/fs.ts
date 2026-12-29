@@ -1,7 +1,7 @@
 // Plain files on disk, the clock and the terminal's two streams: the small adapters.
 
 import {
-  appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync,
+  appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { indexLine, listRuns, lookupRun, parseIndex, type IndexEntry } from "../domain/run-index.js";
@@ -18,6 +18,7 @@ export const fsFiles: Files = {
   mkdir: (p) => mkdirSync(p, { recursive: true }),
   symlink: (target, p) => symlinkSync(target, p),
   list: (dir) => (existsSync(dir) ? readdirSync(dir).sort() : []),
+  removeTree: (path) => rmSync(path, { recursive: true, force: true }),
 };
 
 /** The run index, one "<key>\t<dir>" line per run in <stateDir>/index.tsv. */

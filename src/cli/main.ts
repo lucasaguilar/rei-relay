@@ -5,6 +5,7 @@
 import { approve, exportRun, status } from "../app/commands.js";
 import { report } from "../app/report.js";
 import { Refusal, type Context } from "../app/context.js";
+import { runDemo } from "../app/demo.js";
 import { newRun, type NewRunArgs } from "../app/new-run.js";
 import { runStep, runUntilStop } from "../app/run-step.js";
 import { workflowsListing } from "../app/workflows.js";
@@ -23,6 +24,7 @@ const USAGE = `Usage:
   rei-relay export <KEY>           copy the run's record into the worktree, to commit with the PR
   rei-relay report [<KEY>] [--lang en|es]   an HTML page for the run, or an index of every run
   rei-relay serve [--port <n>] [--lang en|es]   every run as a local page that follows them live
+  rei-relay demo [--dir <path>]    three runs in a playground, scripted agents, no model: what the checks catch
 
 Order (workflow full): intake -> (approve task) -> worktree -> analyze -> plan -> (approve plan)
        -> implement -> verify -> scope -> audit -> [fix -> verify -> scope -> audit]
@@ -93,6 +95,14 @@ export function main(argv: string[], ctx: Context = compose()): number {
       case "report": {
         const { key, lang } = parseOptions(ctx, args);
         return report(ctx, key, lang);
+      }
+      case "demo": {
+        const [flag, dir, extra] = args;
+        if ((flag !== undefined && flag !== "--dir") || (flag === "--dir" && !dir) || extra !== undefined) {
+          throw new Refusal("demo: usage: rei-relay demo [--dir <path>]");
+        }
+        // The demo's runs need their own settings: built here, the composition root's job.
+        return runDemo(ctx, dir, (more) => compose({ ...ctx.env, ...more }));
       }
       case "serve": {
         const { key, lang, port } = parseOptions(ctx, args);

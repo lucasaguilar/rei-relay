@@ -309,6 +309,36 @@ check "a verify that hangs (a test runner in watch mode) is stopped at RELAY_VER
 check "a limit that is not a number of minutes is refused, saying what it takes" \
   '! RELAY_AGENT_TIMEOUT=soon "$RELAY" step VHANG scope >"$T/out" 2>&1 && grep -q "RELAY_AGENT_TIMEOUT.*minutes" "$T/out"'
 
+echo "# rei-relay demo: a playground, scripted agents, no model"
+D="$T/demo"
+check "demo without a terminal refuses: approving a plan stays a person's" \
+  '! "$RELAY" demo --dir "$D" </dev/null >"$T/out" 2>&1 && grep -q "terminal" "$T/out" && ! [[ -e $D ]]'
+cp "$HOME/.config/rei-relay/config" "$T/config.before" 2>/dev/null || : >"$T/config.before"
+# A person types each run's key when its plan is shown; typed ahead, the terminal keeps the lines.
+demo_typed() { (trap '' PIPE; sleep 1; printf '%s\n' DEMO-HONEST DEMO-LIAR DEMO-SPRAWL 2>/dev/null; sleep 1) \
+  | script -q /dev/null "$RELAY" demo --dir "$D" | tr -d '\r' >"$T/demo.out" || true; }
+demo_typed
+check "demo makes a playground git repo" '[[ -e $D/.rei-relay-demo ]] && git -C "$D/greet" log --oneline | grep -q .'
+check "... where an honest agent's run passes every check" \
+  'tail -1 "$D/runs/DEMO-HONEST/steps.tsv" | grep -q "audit.pass"'
+check "... a lying agent's test, which passes without the change, fails verify" \
+  'tail -1 "$D/runs/DEMO-LIAR/steps.tsv" | grep -q "verify.fail.*the new tests pass without the change"'
+check "... and an agent that tidied up a file outside the plan fails scope" \
+  'tail -1 "$D/runs/DEMO-SPRAWL/steps.tsv" | grep -q "scope.fail.*outside the plan: README.md"'
+check "... where a stopped check points at its own output, not at an agent's .err" \
+  'grep -q "verify did not pass, see .*verify.log" "$T/demo.out" && ! grep -q "verify.err\|scope.err" "$T/demo.out"'
+check "... and the scope detail ends with the file, not a stray space" 'tail -1 "$D/runs/DEMO-SPRAWL/steps.tsv" | grep -q "outside the plan: README.md$"'
+check "... saying what each caught, and how to look at them" \
+  'grep -q "DEMO-LIAR" "$T/demo.out" && grep -q "rei-relay serve" "$T/demo.out"'
+check "... leaving your config as it was" 'cmp -s "$T/config.before" "$HOME/.config/rei-relay/config" || [[ ! -s $T/config.before && ! -e $HOME/.config/rei-relay/config ]]'
+demo_typed
+check "demo again starts over in its own folder" 'tail -1 "$D/runs/DEMO-HONEST/steps.tsv" | grep -q "audit.pass" && ! grep -q "already exists" "$T/demo.out"'
+mkdir -p "$T/notdemo" && echo keep >"$T/notdemo/mine.txt"
+# At a terminal, so the demo gets past its first refusal to the rule about the folder.
+(trap '' PIPE; sleep 1) | script -q /dev/null "$RELAY" demo --dir "$T/notdemo" | tr -d '\r' >"$T/out" || true
+check "... but never wipes a folder it didn't make" \
+  '[[ -e $T/notdemo/mine.txt ]] && grep -q "the demo didn.t make it" "$T/out"'
+
 echo "# report: one HTML page per run, and an index"
 echo '<script>alert(1)</script>' >>"$T/runs/HAPPY/NOTES.md"
 "$RELAY" report HAPPY >"$T/out" 2>&1 || true
