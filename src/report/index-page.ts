@@ -6,34 +6,28 @@ import { fmtSecs, page, pairingBox, pill, resultCls, type Links, type NewRunForm
 import type { Text } from "./text.js";
 import * as v from "./view.js";
 
-// A new run: the task pasted, the repo and workflow picked from lists. Wired by the page's script.
+// A new run, in the order a person thinks of it: the request, the folder, what to do. The folder's
+// browser and the two actions are wired by the page's script, which asks serve what a folder holds.
 function newRunBox(f: NewRunForm, t: Text): string {
   const n = t.newRun;
   if (!f.paired) return pairingBox(t.controls.pairNote, t.controls.pairPlaceholder, t.controls.pair);
-  const suggestions = f.suggestions.map((r) => `<option value="${esc(r)}">`).join("");
-  const addRepo = `<div class="add-repo"><label for="nr-add">${esc(n.addRepo)}</label>` +
-    `<input id="nr-add" list="nr-suggest" autocomplete="off" placeholder="~/www/my-project">` +
-    `<datalist id="nr-suggest">${suggestions}</datalist><button data-action="add-repo">${esc(n.add)}</button></div>`;
-  if (!f.repos.length) return `<h2>${esc(n.title)}</h2><div class="controls"><p class="mut">${esc(n.noRepos)}</p>${addRepo}<div class="msg"></div></div>`;
-  const repos = f.repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
-  // A workflow that reviews a branch is what "review a branch" picks: the list keeps those that work.
-  const workflows = f.workflows.filter((w) => !w.needsBranch)
+  const short = (p: string) => (f.home && p.startsWith(`${f.home}/`) ? `~${p.slice(f.home.length)}` : p);
+  const recent = f.recent.map((r) => `<button class="pick" data-action="pick" data-path="${esc(r)}">${esc(short(r))}</button>`).join("");
+  const workflows = f.workflows
     .map((w) => `<option value="${esc(w.name)}"${w.name === "full" ? " selected" : ""}>${esc(w.name)} · ${esc(w.description)}</option>`).join("");
-  const folders = f.folders.map((x) => `<option data-repo="${esc(x.repo)}" value="${esc(x.folder)}">${esc(x.folder)}</option>`).join("");
-  const kinds = (["task", "working", "branch"] as const).map((k) => `<option value="${k}">${esc(n.kinds[k])}</option>`).join("");
-  // Each field says which kinds it belongs to; the page's script shows only those.
-  const group = (kinds: string, html: string) => `<span class="nr-group" data-for="${kinds}">${html}</span>`;
-  return `<h2>${esc(n.title)}</h2><div class="controls new-run">` +
-    `<label for="nr-kind">${esc(n.what)}</label><select id="nr-kind">${kinds}</select><br>` +
-    `<label for="nr-key">${esc(n.key)}</label><input id="nr-key" autocomplete="off" placeholder="REI-123">` +
-    `<label for="nr-repo">${esc(n.repo)}</label><select id="nr-repo">${repos}</select>` +
-    addRepo +
-    group("task", `<label for="nr-workflow">workflow</label><select id="nr-workflow">${workflows}</select>`) +
-    group("working", `<label for="nr-folder">${esc(n.folder)}</label><select id="nr-folder">${folders}</select>`) +
-    group("branch", `<label for="nr-branch">${esc(n.branch)}</label><input id="nr-branch" autocomplete="off" placeholder="${esc(n.branchHint)}">`) +
-    group("working branch", `<label for="nr-base">${esc(n.base)}</label><input id="nr-base" autocomplete="off" data-working="${esc(n.baseWorking)}" data-branch="${esc(n.baseBranch)}">`) +
-    `<textarea id="nr-text" placeholder="${esc(n.textHint)}" data-task="${esc(n.textHint)}" data-review="${esc(n.reviewHint)}"></textarea>` +
-    `<button data-action="new">${esc(n.create)}</button><p class="mut">${esc(n.note)}</p><div class="msg"></div></div>`;
+  return `<h2>${esc(n.title)}</h2><div class="controls new-run" data-text="${esc(JSON.stringify(n))}" data-home="${esc(f.home)}">` +
+    `<div class="nr-step"><b>${esc(n.step1)}</b>` +
+    `<textarea id="nr-text" placeholder="${esc(n.textHint)}"></textarea>` +
+    `<label for="nr-key">${esc(n.key)}</label><input id="nr-key" autocomplete="off" placeholder="PROJ-123"> <span class="mut">${esc(n.keyHint)}</span></div>` +
+    `<div class="nr-step"><b>${esc(n.step2)}</b>` +
+    `<input id="nr-folder" autocomplete="off" placeholder="${esc(n.folderHint)}"><button class="secondary" data-action="browse">${esc(n.browse)}</button>` +
+    (recent ? `<div class="nr-recent"><span class="mut">${esc(n.recent)}:</span> ${recent}</div>` : "") +
+    `<div id="nr-browser" hidden></div><p id="nr-found" class="mut">${esc(n.pickFolder)}</p></div>` +
+    `<div class="nr-step"><b>${esc(n.step3)}</b>` +
+    `<div class="nr-action"><button data-action="new" data-do="review" disabled>${esc(n.review)}</button><p class="mut" id="nr-review-note"></p></div>` +
+    `<div class="nr-action"><button data-action="new" data-do="do" disabled>${esc(n.doIt)}</button><p class="mut" id="nr-do-note"></p>` +
+    `<details><summary>${esc(n.advanced)}</summary><select id="nr-workflow">${workflows}</select></details></div></div>` +
+    `<p class="mut">${esc(n.note)}</p><div class="msg"></div></div>`;
 }
 
 export function indexPage(runs: readonly { key: string; run: v.RunSource }[], t: Text, links: Links, form?: NewRunForm): string {

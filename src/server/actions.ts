@@ -3,7 +3,7 @@
 // carries JSON (a cross-site form can't), and, past pairing, a paired browser's session.
 
 import { approveFromPage, saveFromPage, startRun } from "../app/actions.js";
-import { addRepoFromPage, newRunFromPage } from "../app/new-from-page.js";
+import { folderFromPage, newRunFromPage } from "../app/new-from-page.js";
 import { Refusal, type Context } from "../app/context.js";
 import { sessionCookie, type Pairing } from "./pairing.js";
 import type { Request, Response } from "./routes.js";
@@ -17,7 +17,7 @@ export interface ServerState {
   readonly running: Set<string>;
 }
 
-const json = (status: number, message: string, headers: Record<string, string> = {}): Response => ({
+const json = (status: number, message: unknown, headers: Record<string, string> = {}): Response => ({
   status,
   type: "application/json; charset=utf-8",
   body: JSON.stringify({ message }),
@@ -50,9 +50,9 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
   }
   if (!pairing.knows(req.cookie)) return json(401, "pair this browser first, with the code at serve's terminal");
 
-  if (path === "/repos") {
+  if (path === "/folder") {
     try {
-      return json(200, addRepoFromPage(ctx, field(body, "path")));
+      return json(200, folderFromPage(ctx, field(body, "path")));
     } catch (e) {
       if (e instanceof Refusal) return json(409, e.message);
       throw e;
@@ -61,9 +61,8 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
   if (path === "/new") {
     try {
       const key = newRunFromPage(ctx, {
-        key: field(body, "key"), repo: field(body, "repo"), workflow: field(body, "workflow"),
-        text: field(body, "text"), branch: field(body, "branch"),
-        kind: field(body, "kind"), folder: field(body, "folder"), base: field(body, "base"),
+        key: field(body, "key"), text: field(body, "text"), folder: field(body, "folder"),
+        action: field(body, "action"), workflow: field(body, "workflow"),
       });
       return json(200, key);
     } catch (e) {

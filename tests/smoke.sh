@@ -693,7 +693,7 @@ check "a paired browser saves PLAN.md, recorded as yours" \
   '[[ "$(save PLAN.md "$PHASH" "## Files\\n- \`a.txt\`\\n\\nedited by hand\\n")" == 200 ]] && grep -q "edited by hand" "$T/runs/PAGE/PLAN.md" && tail -1 "$T/runs/PAGE/steps.tsv" | grep -q "edit-plan.*pass.*paired browser"'
 check "... and the run still waits for you to approve it" '! [[ -e $T/runs/PAGE/approved/plan ]] && get -b "$JAR" "$URL/run/PAGE" >/dev/null && grep -q "data-action=\"approve\"" "$T/body"'
 check "a long ticket fits in a POST (up to what New run takes)" \
-  '[[ "$(act /new "{\"key\":\"LONG\",\"repo\":\"$T/repo\",\"workflow\":\"quick\",\"branch\":\"\",\"text\":\"$(head -c 40000 /dev/zero | tr "\\0" a)\"}")" == 200 ]]'
+  '[[ "$(act /new "{\"key\":\"LONG\",\"folder\":\"$T/repo\",\"action\":\"do\",\"workflow\":\"quick\",\"text\":\"$(head -c 40000 /dev/zero | tr "\\0" a)\"}")" == 200 ]]'
 echo "- one more step" >>"$T/runs/PAGE/PLAN.md"
 check "... and only the PLAN.md you saw: one changed since is refused" \
   '[[ "$(act /run/PAGE/approve "{\"gate\":\"plan\",\"key\":\"PAGE\",\"hash\":\"$HASH\"}")" == 409 ]] && grep -q "changed since" "$T/body" && [[ ! -e $T/runs/PAGE/approved/plan ]]'
@@ -710,50 +710,46 @@ check "... which runs the steps, its output in logs/run.log" \
 get "$URL/" >/dev/null
 check "the index offers an unpaired browser only the pairing box" 'grep -q "pair-code" "$T/body" && ! grep -q "nr-text" "$T/body"'
 get -b "$JAR" "$URL/" >/dev/null
-check "a paired browser gets the new-run form, with your repos to pick from" \
-  'grep -q "nr-text" "$T/body" && grep -q "<option value=\"$T/repo\">" "$T/body" && grep -q "value=\"quick\"" "$T/body"'
-nr() { act /new "{\"key\":\"$1\",\"repo\":\"$2\",\"workflow\":\"quick\",\"branch\":\"\",\"text\":\"$3\"}"; }
+check "a paired browser gets the new-run form: the request, the folder, what to do" \
+  'grep -q "id=\"nr-text\"" "$T/body" && grep -q "id=\"nr-folder\"" "$T/body" && grep -q "data-do=\"review\"" "$T/body" && grep -q "data-do=\"do\"" "$T/body" && grep -q "value=\"quick\"" "$T/body" && ! grep -q "<option value=\"review\"" "$T/body"'
+check "... offering where you work first: your repos and their worktrees" \
+  'grep -qF "data-path=\"$T/repo\"" "$T/body" && grep -q "data-path=\"[^\"]*someones-wt\"" "$T/body"'
+nr() { act /new "{\"key\":\"$1\",\"folder\":\"$2\",\"action\":\"do\",\"workflow\":\"quick\",\"text\":\"$3\"}"; }
 check "a new run from the page needs a paired browser" \
-  '[[ "$(get -X POST "${J[@]}" -d "{\"key\":\"WEB0\",\"repo\":\"$T/repo\",\"text\":\"x\"}" "$URL/new")" == 401 ]] && ! "$RELAY" status WEB0 >/dev/null 2>&1'
-check "... a repo from the list, not any folder" '[[ "$(nr WEB1 /tmp "add a.txt")" == 409 ]] && grep -q "not one of your repos" "$T/body"'
+  '[[ "$(get -X POST "${J[@]}" -d "{\"key\":\"WEB0\",\"folder\":\"$T/repo\",\"action\":\"do\",\"text\":\"x\"}" "$URL/new")" == 401 ]] && ! "$RELAY" status WEB0 >/dev/null 2>&1'
+check "... a folder in your home or one you work in, not any folder" '[[ "$(nr WEB1 /tmp "add a.txt")" == 409 ]] && grep -q "inside your home" "$T/body"'
 check "... a key that is a name, not a path" '[[ "$(nr "..%2Fx" "$T/repo" "add a.txt")" == 409 && "$(nr "../x" "$T/repo" "add a.txt")" == 409 ]] && grep -q "run keys use" "$T/body"'
-check "... and a task" '[[ "$(nr WEB1 "$T/repo" "  ")" == 409 ]] && grep -q "paste the task" "$T/body"'
-check "a paired browser creates a run from a pasted task" \
+check "... and a request" '[[ "$(nr WEB1 "$T/repo" "  ")" == 409 ]] && grep -q "write the request" "$T/body"'
+check "a paired browser has the agents do a request" \
   '[[ "$(nr WEB1 "$T/repo" "add a.txt, from the page")" == 200 ]] && grep -q "from the page" "$T/runs/WEB1/SOURCE.md" && grep -qx "WORKFLOW=quick" "$T/runs/WEB1/meta"'
 get -b "$JAR" "$URL/run/WEB1" >/dev/null
 check "... whose page offers to run it" 'grep -q "data-action=\"run\"" "$T/body"'
 check "... and a key taken is refused" '[[ "$(nr WEB1 "$T/repo" "again")" == 409 ]] && grep -q "already exists" "$T/body"'
-# A repo of yours that no run uses yet, where a person keeps them: under ~/www.
-mkdir -p "$HOME/www/notyet" "$HOME/www/plain-folder"
+# The folder browser: where a person keeps their projects, under ~/www.
+mkdir -p "$HOME/www/notyet" "$HOME/www/plain-folder" "$HOME/www/.hidden"
 git -C "$HOME/www/notyet" init -q && git -C "$HOME/www/notyet" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-add_repo() { act /repos "{\"path\":\"$1\"}"; }
-get -b "$JAR" "$URL/" >/dev/null
-check "the form suggests git repos where you keep yours, not plain folders" \
-  'grep -q "<option value=\"$HOME/www/notyet\">" "$T/body" && ! grep -q "plain-folder" "$T/body"'
-check "adding a repo needs a paired browser" \
-  '[[ "$(get -X POST "${J[@]}" -d "{\"path\":\"~/www/notyet\"}" "$URL/repos")" == 401 ]]'
-check "... a git repo" '[[ "$(add_repo "~/www/plain-folder")" == 409 ]] && grep -q "not a git repository" "$T/body"'
-check "... inside your home" '[[ "$(add_repo "/tmp")" == 409 && "$(add_repo "~/../..")" == 409 ]] && grep -q "inside your home" "$T/body"'
-check "a paired browser adds a repo, typed with ~" '[[ "$(add_repo "~/www/notyet")" == 200 ]] && grep -qx "$HOME/www/notyet" "$HOME/.rei-relay/repos"'
-check "... which new runs may now use" '[[ "$(nr WEB2 "$HOME/www/notyet" "add a.txt")" == 200 ]] && grep -qx "REPO=$HOME/www/notyet" "$T/runs/WEB2/meta"'
-check "... added once, however often you add it" '[[ "$(add_repo "$HOME/www/notyet/")" == 200 ]] && [[ "$(grep -c . "$HOME/.rei-relay/repos")" == 1 ]]'
-# What to do: a task, your uncommitted work, or a branch already written.
-get -b "$JAR" "$URL/" >/dev/null
-check "the form asks what to do: a task, your work not committed yet, or a branch" \
-  'grep -q "id=\"nr-kind\"" "$T/body" && grep -q "value=\"task\"" "$T/body" && grep -q "value=\"working\"" "$T/body" && grep -q "value=\"branch\"" "$T/body"'
-WT_OPTION="$(grep -o "value=\"[^\"]*someones-wt\"" "$T/body" | head -1 | sed 's/^value="//; s/"$//')"
-check "... offering the repo's worktrees as the folder to review" '[[ -n $WT_OPTION ]] && grep -qF "data-repo=\"$T/repo\" value=\"$WT_OPTION\"" "$T/body"'
-kind() { act /new "{\"key\":\"$1\",\"repo\":\"$T/repo\",\"kind\":\"$2\",\"folder\":\"$3\",\"branch\":\"$4\",\"base\":\"$5\",\"workflow\":\"\",\"text\":\"a.txt says more\"}"; }
+fo() { act /folder "{\"path\":\"$1\"}"; }
+check "the folder browser needs a paired browser" \
+  '[[ "$(get -X POST "${J[@]}" -d "{\"path\":\"~/www\"}" "$URL/folder")" == 401 ]]'
+check "... lists a folder's folders, saying which are git repos, hidden ones left out" \
+  '[[ "$(fo "~/www")" == 200 ]] && grep -qF "{\"name\":\"notyet\",\"path\":\"$HOME/www/notyet\",\"git\":true}" "$T/body" && grep -qF "{\"name\":\"plain-folder\",\"path\":\"$HOME/www/plain-folder\",\"git\":false}" "$T/body" && ! grep -q "hidden" "$T/body"'
+check "... stays inside your home" '[[ "$(fo "/tmp")" == 409 && "$(fo "~/../..")" == 409 ]] && grep -q "inside your home" "$T/body"'
+echo "draft" >"$HOME/www/notyet/draft.txt"
+check "... says what work a git folder holds" \
+  '[[ "$(fo "~/www/notyet")" == 200 ]] && grep -q "\"repoName\":\"notyet\"" "$T/body" && grep -q "\"commits\":0" "$T/body" && grep -q "\"uncommitted\":1" "$T/body"'
+rm "$HOME/www/notyet/draft.txt"
+check "... and that a plain folder holds none" '[[ "$(fo "~/www/plain-folder")" == 200 ]] && ! grep -q "\"work\"" "$T/body"'
+check "a request done in a folder of your home, as the browser picks it" \
+  '[[ "$(nr WEB2 "$HOME/www/notyet" "add a.txt")" == 200 ]] && grep -qx "REPO=$HOME/www/notyet" "$T/runs/WEB2/meta"'
+check "... but not in a folder that isn't under git" '[[ "$(nr WEB3 "$HOME/www/plain-folder" "add a.txt")" == 409 ]] && grep -q "not under git" "$T/body"'
+# Review what is done: the folder's commits and what isn't committed, from the page.
+rv() { act /new "{\"key\":\"$1\",\"folder\":\"$2\",\"action\":\"review\",\"workflow\":\"\",\"text\":\"a.txt says more\"}"; }
+WT="$(git -C "$T/repo" worktree list --porcelain | sed -n 's/^worktree //p' | grep 'someones-wt$')"
 echo "more, from the page" >>"$T/someones-wt/a.txt"
-check "a paired browser reviews a worktree's uncommitted work" \
-  '[[ "$(kind WEBWK working "$WT_OPTION" "" "")" == 200 ]] && grep -qx "WORKFLOW=review" "$T/runs/WEBWK/meta" && grep -q "^WORKING=.*someones-wt$" "$T/runs/WEBWK/meta"'
-check "... from a folder of that repo only, never any folder" \
-  '[[ "$(kind WEBWK2 working "$HOME/www/notyet" "" "")" == 409 ]] && grep -q "not a folder of" "$T/body" && ! "$RELAY" status WEBWK2 >/dev/null 2>&1'
+check "a paired browser reviews what is done in a worktree: its commits and what isn't committed" \
+  '[[ "$(rv WEBWK "$WT")" == 200 ]] && grep -qx "WORKFLOW=review" "$T/runs/WEBWK/meta" && grep -q "^WORKING=.*someones-wt$" "$T/runs/WEBWK/meta" && [[ "$(git -C "$T/repo" rev-parse "refs/rei-relay/WEBWK^")" == "$(git -C "$T/someones-wt" rev-parse HEAD)" ]]'
 git -C "$T/someones-wt" checkout -q -- a.txt
-MAINBR="$(git -C "$T/repo" branch --show-current)"
-check "a paired browser reviews a branch, against the base it names" \
-  '[[ "$(kind WEBBR branch "" manual/a-txt "$MAINBR")" == 200 ]] && grep -qx "WORKFLOW=review" "$T/runs/WEBBR/meta" && grep -qx "BRANCH=manual/a-txt" "$T/runs/WEBBR/meta" && grep -qx "BASE=$MAINBR" "$T/runs/WEBBR/meta"'
-check "... and a branch review needs the branch" '[[ "$(kind WEBBR2 branch "" "" "")" == 409 ]] && grep -q "branch" "$T/body"'
+check "... and refuses a folder with nothing new to review" '[[ "$(rv WEBNONE "$HOME/www/notyet")" == 409 ]] && grep -q "nothing new" "$T/body"'
 "$RELAY" new PAGE2 --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" >/dev/null 2>&1
 "$RELAY" step PAGE2 intake >/dev/null
 sleep 30 & HOLDER=$!

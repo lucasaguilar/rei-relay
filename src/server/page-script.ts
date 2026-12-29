@@ -23,27 +23,59 @@ export const PAGE_JS = `(() => {
     return [r.ok, answer.message];
   }
 
-  // The new-run form shows the fields of what is picked, and only the folders of the repo picked.
-  // Folders are rebuilt, not hidden: Safari shows a hidden option of a select anyway.
-  const form = document.querySelector(".new-run"), kind = form && form.querySelector("#nr-kind");
-  const folders = [];
-  let shape = () => {};
-  if (kind) {
-    const folder = form.querySelector("#nr-folder"), base = form.querySelector("#nr-base"), text = form.querySelector("#nr-text");
-    folders.push(...[...folder.options].map((o) => [o.dataset.repo, o.value]));
-    let shownFor;
-    shape = () => {
-      const k = kind.value, repo = form.querySelector("#nr-repo").value;
-      for (const g of form.querySelectorAll(".nr-group")) g.hidden = !g.dataset.for.split(" ").includes(k);
-      if (repo !== shownFor) {
-        folder.replaceChildren(...folders.filter(([r]) => r === repo).map(([r, f]) => { const o = new Option(f, f); o.dataset.repo = r; return o; }));
-        shownFor = repo;
-      }
-      base.placeholder = base.dataset[k] || "";
-      text.placeholder = k === "task" ? text.dataset.task : text.dataset.review;
+  // The new-run form: the request, then the folder (serve says what it holds), then what to do.
+  // Only what applies to the folder picked can be pressed, and each action says what it will do.
+  const form = document.querySelector(".new-run[data-text]");
+  let openFolder = async () => {}, chosen;
+  if (form) {
+    const T = JSON.parse(form.dataset.text), $ = (id) => form.querySelector("#" + id);
+    const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
+    const key = $("nr-key"), text = $("nr-text"), folderIn = $("nr-folder"), browser = $("nr-browser"), found = $("nr-found");
+    const review = form.querySelector("[data-do=review]"), doIt = form.querySelector("[data-do=do]");
+    // The run's name comes from the request's key (PROJ-123) until the person types one.
+    key.addEventListener("input", () => { key.dataset.typed = key.value ? "1" : ""; });
+    text.addEventListener("input", () => {
+      if (key.dataset.typed) return;
+      const m = /\b[A-Z][A-Z0-9]+-\d+\b/.exec(text.value);
+      key.value = m ? m[0] : "";
+    });
+    const folderButton = (label, path, git) => {
+      const b = document.createElement("button");
+      b.dataset.action = "open"; b.dataset.path = path; b.textContent = label;
+      if (git) b.className = "git";
+      return b;
     };
-    form.addEventListener("change", shape);
-    shape();
+    const show = (view, browse) => {
+      chosen = view;
+      folderIn.value = view.path;
+      if (browse) {
+        browser.replaceChildren(...(view.up ? [folderButton("↑ " + T.up, view.up)] : []),
+          ...view.folders.map((f) => folderButton(f.name + "/", f.path, f.git)));
+        browser.hidden = false;
+      }
+      const w = view.work;
+      if (!w) {
+        found.textContent = T.notGit;
+        review.disabled = doIt.disabled = true;
+        $("nr-review-note").textContent = $("nr-do-note").textContent = "";
+        return;
+      }
+      const v = { ...w, branch: w.branch || T.noBranch, where: fill(w.isWorktree ? T.worktreeOf : T.repoNamed, { repo: w.repoName }) };
+      found.textContent = fill(T.found, v);
+      const anything = w.commits + w.uncommitted > 0;
+      review.disabled = !anything;
+      $("nr-review-note").textContent = fill(anything ? T.reviewNote : T.nothingNew, v);
+      doIt.disabled = false;
+      $("nr-do-note").textContent = fill(T.doItNote, v) + (w.uncommitted ? " " + T.doItUncommitted : "");
+    };
+    openFolder = async (path, browse) => {
+      const r = await post("/folder", { path });
+      const msg = form.querySelector(".msg");
+      if (!r[0]) { msg.textContent = r[1]; return; }
+      msg.textContent = "";
+      show(r[1], browse);
+    };
+    folderIn.addEventListener("change", () => openFolder(folderIn.value, !browser.hidden));
   }
 
   document.addEventListener("click", async (e) => {
@@ -64,25 +96,15 @@ export const PAGE_JS = `(() => {
       }
       result = await post(path + "/save", { file: box.dataset.file, hash: box.dataset.hash, text: raw.value });
       if (result[0]) { raw.hidden = true; location.reload(); return; }
-    } else if (button.dataset.action === "add-repo") {
-      result = await post("/repos", { path: val("nr-add") });
-      const select = box.querySelector("#nr-repo");
-      if (result[0] && !select) { box.querySelector("#nr-add").value = ""; location.reload(); return; }
-      if (result[0]) {
-        // Picked at once, without a reload: what you already pasted stays where it is.
-        if (![...select.options].some((o) => o.value === result[1])) select.add(new Option(result[1], result[1]));
-        select.value = result[1];
-        // A repo added here is a folder its work can be reviewed in, before any reload lists more.
-        if (!folders.some(([r]) => r === result[1])) folders.push([result[1], result[1]]);
-        shape();
-        box.querySelector("#nr-add").value = "";
-        msg.textContent = "";
-        return;
-      }
+    } else if (["browse", "open", "pick"].includes(button.dataset.action)) {
+      const home = form.dataset.home, typed = box.querySelector("#nr-folder").value;
+      const where = button.dataset.path || (button.dataset.action === "browse" ? typed || home : home);
+      await openFolder(where, button.dataset.action !== "pick");
+      return;
     } else if (button.dataset.action === "new") {
       button.disabled = true;
-      const fields = { key: val("nr-key"), repo: val("nr-repo"), workflow: val("nr-workflow"), branch: val("nr-branch"), text: val("nr-text"),
-        kind: val("nr-kind"), folder: val("nr-folder"), base: val("nr-base") };
+      const fields = { text: val("nr-text"), key: val("nr-key"), folder: chosen ? chosen.path : val("nr-folder"),
+        action: button.dataset.do, workflow: val("nr-workflow") };
       result = await post("/new", fields);
       if (result[0]) { for (const e of box.querySelectorAll("input, textarea")) e.value = ""; location.href = "/run/" + encodeURIComponent(result[1]); return; }
     } else if (button.dataset.action === "pair") {

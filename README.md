@@ -313,21 +313,22 @@ rei-relay: pairing code: K7QF-2MXD
 
 Type it once in any page and that browser gets the buttons, for as long as `serve` runs.
 
-**New run**, at the bottom of the index, is `rei-relay new` from the page. First pick what to do,
-the use cases above:
-- **a task: the agents do it**: pick the workflow;
-- **review my work, not committed yet** (`--working`): pick the folder, the repo or one of its
-  worktrees, from the list git gives for that repo;
-- **review a branch already written** (`--workflow review --branch`): name the branch, and give the
-  base it goes into.
+**New run**, at the bottom of the index, is `rei-relay new` from the page, in three steps:
+1. **The request:** paste the ticket, or write what you want and how you'll know it's done. It
+   becomes the run's `SOURCE.md`, and everything is checked against it. The run's name is the
+   request's key (`PROJ-123`) when it has one; you can type another.
+2. **The folder:** pick one where you work (your repos and their worktrees are offered first),
+   browse your home for it, or paste its path. The page says what it holds: the repo, the branch,
+   and how many commits and uncommitted files are new against the main branch.
+3. **What to do**, only what applies to that folder:
+   - **Review what's done** (`--working`): everything new in the folder, committed or not, is
+     checked against the request. Nothing of yours moves.
+   - **Do it:** the agents implement the request on a new branch, from the folder's branch. What
+     isn't committed in the folder doesn't go in. The workflow is under *workflow*.
 
-Then paste the ticket or a few lines, give it a key, and pick the repo. The text becomes the run's
-`SOURCE.md`, and you go on from its page. The repo is picked from a list: the repos your runs already use, the
-ones you added, and any in `RELAY_REPOS` (`~/www/rei:~/www/other`) in your user config. **Add a
-repo** takes a path (`~/www/my-project`) and suggests the git repos next to the ones you use (or
-in `~/www`, `~/code`, `~/src`, `~/projects`, `~/dev`), so you usually pick it rather than type
-it. It must be a git repo inside your home, and is kept in `~/.rei-relay/repos`, not in your
-config. After that, `serve` is the only command you need.
+A page reaches only folders inside your home, and those your runs already use: their repos, the
+repos' worktrees, and `RELAY_REPOS` (`~/www/rei:~/www/other`) in your user config. A folder must be
+under git: rei-relay needs it to see what changed. After that, `serve` is the only command you need.
 
 A run's page offers only what `rei-relay run` would do next:
 - **Run the next steps** starts `rei-relay run KEY`, its output in the run's `logs/run.log`. It

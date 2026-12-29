@@ -1,113 +1,97 @@
 // A new run from serve's page: the same newRun as the command line, with what a browser may pick
-// narrowed down. The repo comes from a list: the repos your runs use, those you added from a page
-// (~/.rei-relay/repos), and RELAY_REPOS. Adding one is a paired person's act, and takes only a
-// git repo inside your home: no page ever points rei-relay at any folder on the disk.
+// narrowed down. The page names a folder; it may be one inside your home, or one your runs already
+// use (their repos and those repos' worktrees, and RELAY_REPOS). Nothing else on the disk: a page
+// never points rei-relay at any folder, and only a paired browser gets this far.
 
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { expandPath } from "../domain/config.js";
 import type { NewRunForm } from "../report/page.js";
 import { Refusal, setting, type Context } from "./context.js";
+import { folderWork, type FolderWork } from "./folder.js";
 import { newRun } from "./new-run.js";
 import { listWorkflows } from "./workflows.js";
 
 /** A pasted ticket, not a codebase: past this it is the wrong thing pasted. */
 const MAX_TASK_CHARS = 100_000;
+/** A folder with more is a place to search, not to scroll: the page asks you to type instead. */
+const MAX_LISTED = 300;
 
-const reposFile = (ctx: Context): string => join(ctx.paths.stateDir, "repos");
-const addedRepos = (ctx: Context): string[] => (ctx.files.read(reposFile(ctx)) ?? "").split("\n").filter(Boolean);
-const insideHome = (ctx: Context, path: string): boolean => ctx.paths.userHome !== "" && path.startsWith(`${ctx.paths.userHome}/`);
-// The root of a repo or a worktree, not a folder somewhere inside one.
-const isRepoRoot = (ctx: Context, path: string): boolean =>
-  ctx.files.isDir(path) && ctx.files.exists(join(path, ".git")) && ctx.vcs.isRepo(path);
+// Repos added from an earlier version of the page are still yours.
+const addedRepos = (ctx: Context): string[] => (ctx.files.read(join(ctx.paths.stateDir, "repos")) ?? "").split("\n").filter(Boolean);
+const insideHome = (ctx: Context, path: string): boolean =>
+  ctx.paths.userHome !== "" && (path === ctx.paths.userHome || path.startsWith(`${ctx.paths.userHome}/`));
 
-/** The repos a page may start a run in. */
-export function knownRepos(ctx: Context): string[] {
+/** The repos your runs use, those in RELAY_REPOS and those added before. */
+function knownRepos(ctx: Context): string[] {
   const fromRuns = ctx.index.list().map((e) => ctx.openRun(e.dir).meta().get("REPO") ?? "");
   const listed = setting(ctx, "RELAY_REPOS").split(":").map((p) => (p ? resolve(expandPath(p, "", ctx.paths.userHome)) : ""));
   return [...new Set([...fromRuns, ...addedRepos(ctx), ...listed])].filter((r) => r && ctx.files.isDir(r)).sort();
 }
 
-/** Where people keep their repos, when none of theirs tells us yet. */
-const USUAL_PLACES = ["www", "code", "src", "projects", "dev"];
-
-/** Git repos one level inside the folders that hold yours (or the usual places): to pick, not type. */
-export function repoSuggestions(ctx: Context, known: readonly string[]): string[] {
-  const parents = new Set([
-    ...known.map((r) => dirname(r)).filter((p) => insideHome(ctx, p) || p === ctx.paths.userHome),
-    ...USUAL_PLACES.map((d) => join(ctx.paths.userHome, d)),
-  ]);
-  const found: string[] = [];
-  for (const parent of parents) {
-    for (const name of ctx.files.list(parent)) {
-      const child = join(parent, name);
-      // A name ending in .git is a bare repo by convention: a copy with no files to work on.
-      if (name.startsWith(".") || name.endsWith(".git") || known.includes(child)) continue;
-      if (isRepoRoot(ctx, child)) found.push(child);
-    }
-  }
-  return [...new Set(found)].sort().slice(0, 100);
+/** Where you work: your repos and their worktrees on a branch, as git lists them. */
+function recentFolders(ctx: Context): string[] {
+  return [...new Set(knownRepos(ctx).flatMap((repo) => ctx.vcs.worktrees(repo)))].filter((f) => ctx.files.isDir(f));
 }
 
-/** Adds a repo typed in a paired page (~ allowed), once. Returns its path, or a Refusal saying why not. */
-export function addRepoFromPage(ctx: Context, typed: string): string {
+/** The folder a page typed, ~ allowed, if a page may use it; a Refusal saying why not otherwise. */
+function allowedFolder(ctx: Context, typed: string): string {
   const home = ctx.paths.userHome;
-  const path = resolve(typed.trim().replace(/^~(?=$|\/)/, home));
-  if (!insideHome(ctx, path)) throw new Refusal(`add a repo inside your home (${home}), not '${typed}'`);
-  if (!isRepoRoot(ctx, path)) throw new Refusal(`'${path}' is not a git repository (no .git in it)`);
-  const added = addedRepos(ctx);
-  if (!added.includes(path)) {
-    ctx.files.mkdir(ctx.paths.stateDir);
-    ctx.files.write(reposFile(ctx), [...added, path].map((r) => `${r}\n`).join(""));
-  }
+  const path = resolve(typed.trim().replace(/^~(?=$|\/)/, home) || home);
+  if (!insideHome(ctx, path) && !recentFolders(ctx).includes(path)) throw new Refusal(`pick a folder inside your home (${home}), not '${typed}'`);
+  if (!ctx.files.isDir(path)) throw new Refusal(`'${path}' is not a folder`);
   return path;
 }
 
-/** The folders of a repo a page may review: the repo and its worktrees, as git lists them. */
-const foldersOf = (ctx: Context, repo: string): string[] => ctx.vcs.worktrees(repo).filter((f) => ctx.files.isDir(f));
+export interface FolderView {
+  readonly path: string;
+  /** The folder above, when a page may go there. */
+  readonly up?: string;
+  readonly folders: readonly { readonly name: string; readonly path: string; readonly git: boolean }[];
+  /** Undefined when the folder is not under git. */
+  readonly work?: FolderWork & { readonly repoName: string };
+  readonly truncated: boolean;
+}
 
-/** What the index's form offers: the repos, and every workflow with what it says it is. */
+/** A folder as the page's browser shows it: what is inside, and what work it holds. */
+export function folderFromPage(ctx: Context, typed: string): FolderView {
+  const path = allowedFolder(ctx, typed);
+  const names = ctx.files.list(path).filter((n) => !n.startsWith(".") && ctx.files.isDir(join(path, n))).sort();
+  const folders = names.slice(0, MAX_LISTED).map((name) => ({ name, path: join(path, name), git: ctx.files.exists(join(path, name, ".git")) }));
+  const work = folderWork(ctx, path);
+  const up = dirname(path);
+  return {
+    path, folders, truncated: names.length > MAX_LISTED,
+    ...(up !== path && insideHome(ctx, up) ? { up } : {}),
+    ...(work ? { work: { ...work, repoName: basename(work.repo) } } : {}),
+  };
+}
+
+/** What the index's form offers: where you work, and the workflows a task may take. */
 export function newRunForm(ctx: Context, paired: boolean): NewRunForm {
-  const workflows = listWorkflows(ctx).map((wf) => ({
-    name: wf.name,
-    description: wf.values.get("DESCRIPTION") ?? "",
-    needsBranch: wf.values.get("BRANCH") === "required",
-  }));
-  const repos = knownRepos(ctx);
-  const folders = paired ? repos.flatMap((repo) => foldersOf(ctx, repo).map((folder) => ({ repo, folder }))) : [];
-  return { paired, repos, workflows, folders, suggestions: paired ? repoSuggestions(ctx, repos) : [] };
+  const workflows = listWorkflows(ctx).filter((wf) => wf.values.get("BRANCH") !== "required")
+    .map((wf) => ({ name: wf.name, description: wf.values.get("DESCRIPTION") ?? "" }));
+  return { paired, workflows, recent: paired ? recentFolders(ctx) : [], home: ctx.paths.userHome };
 }
 
 export interface PageNewRun {
   readonly key: string;
-  readonly repo: string;
-  readonly workflow: string;
   readonly text: string;
-  readonly branch: string;
-  /** task (the agents do it, the default), working (a folder's uncommitted work) or branch. */
-  readonly kind: string;
   readonly folder: string;
-  readonly base: string;
+  /** do: the agents implement the request; review: the folder's work is checked against it. */
+  readonly action: string;
+  readonly workflow: string;
 }
 
 /** Creates the run, or a Refusal saying why not. Returns its key. */
 export function newRunFromPage(ctx: Context, form: PageNewRun): string {
-  if (!knownRepos(ctx).includes(form.repo)) throw new Refusal(`'${form.repo}' is not one of your repos: add it to RELAY_REPOS`);
   const text = form.text.trim();
-  if (!text) throw new Refusal("paste the task: a ticket or a few lines saying what to change");
-  if (text.length > MAX_TASK_CHARS) throw new Refusal(`the task is over ${MAX_TASK_CHARS} characters: paste the ticket, not its attachments`);
+  if (!text) throw new Refusal("write the request first: a ticket or a few lines saying what you want");
+  if (text.length > MAX_TASK_CHARS) throw new Refusal(`the request is over ${MAX_TASK_CHARS} characters: paste the ticket, not its attachments`);
+  const folder = allowedFolder(ctx, form.folder);
+  if (!folderWork(ctx, folder)) throw new Refusal(`'${folder}' is not under git: rei-relay needs git to see what changed`);
   const key = form.key.trim();
-  const branch = form.branch.trim();
-  const base = form.base.trim();
-  const withBase = base ? { base } : {};
-  if (form.kind === "working") {
-    // Only a folder git lists for this repo: no page points rei-relay at any folder on the disk.
-    if (!foldersOf(ctx, form.repo).includes(form.folder)) throw new Refusal(`'${form.folder}' is not a folder of ${form.repo}: pick one of its worktrees`);
-    newRun(ctx, { key, repo: form.folder, text, working: "1", ...withBase });
-  } else if (form.kind === "branch") {
-    if (!branch) throw new Refusal("name the branch to review");
-    newRun(ctx, { key, repo: form.repo, text, workflow: "review", branch, ...withBase });
-  } else {
-    newRun(ctx, { key, repo: form.repo, text, ...(form.workflow ? { workflow: form.workflow } : {}), ...(branch ? { branch } : {}), ...withBase });
-  }
+  if (form.action === "review") newRun(ctx, { key, repo: folder, text, working: "1" });
+  else if (form.action === "do") newRun(ctx, { key, repo: folder, text, ...(form.workflow ? { workflow: form.workflow } : {}) });
+  else throw new Refusal("pick what to do: do it, or review what is done");
   return key;
 }

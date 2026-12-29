@@ -76,7 +76,10 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
 .controls button:disabled{opacity:.5;cursor:wait}
 .controls button.secondary{color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);margin-left:6px}
-.nr-group[hidden]{display:none}
+.nr-step{padding:10px 0;border-bottom:1px solid var(--line-2)}.nr-step>b{display:block;font:600 14px var(--sans)}
+.nr-recent{margin-top:8px}.nr-recent button.pick,#nr-browser button{font:12px var(--mono);color:var(--text);background:var(--panel-2);border:1px solid var(--line-2);border-radius:6px;padding:4px 8px;margin:4px 4px 0 0}
+#nr-browser{margin-top:8px;max-height:260px;overflow:auto;padding:6px;border:1px solid var(--line-2);border-radius:8px;background:var(--well)}#nr-browser button.git{border-color:var(--accent)}
+#nr-folder{width:min(560px,100%)}.nr-action{margin-top:10px}.nr-action p{margin:4px 0 0}.controls details{margin-top:6px;font:12px var(--mono);color:var(--dim)}
 .controls.editor{margin-top:12px}.controls.editor textarea{min-height:320px}
 .controls textarea{display:block;width:100%;min-height:180px;font:13px/1.5 var(--mono);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:10px;margin:10px 0}
 .controls select{font:14px var(--sans);color:var(--text);background:var(--well);border:1px solid var(--line-2);border-radius:8px;padding:8px;margin:10px 8px 0 0}
@@ -115,12 +118,13 @@ export interface Controls {
 /** The index's form for a new run, for a paired browser; undefined on a static report. */
 export interface NewRunForm {
   readonly paired: boolean;
-  readonly repos: readonly string[];
   /** Git repos near yours that no run uses yet: offered when you add one. */
-  readonly suggestions: readonly string[];
-  readonly workflows: readonly { readonly name: string; readonly description: string; readonly needsBranch: boolean }[];
-  /** Each repo's folders someone works in (the repo, its worktrees): what "my work" can review. */
-  readonly folders: readonly { readonly repo: string; readonly folder: string }[];
+  /** The workflows a task may take: reviews aren't picked, "review what is done" is one. */
+  readonly workflows: readonly { readonly name: string; readonly description: string }[];
+  /** Where you work: your repos and their worktrees, offered first. */
+  readonly recent: readonly string[];
+  /** Where the folder browser starts. */
+  readonly home: string;
 }
 
 /** The pairing box, the same on every page: the code is typed once per browser. */
