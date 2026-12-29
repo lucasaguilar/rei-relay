@@ -91,6 +91,13 @@ decides which tests verify runs (the runner's config, `tsconfig`, `conftest.py`,
 `package.json` the scripts and test runners). Only a marker that begins its line counts: one in a
 string or a comment, as in a linter's own tests, focuses nothing.
 
+**Nothing runs forever.** An agent that hangs, or a verify command whose test runner waits in
+watch mode, would hold its run, and the run's lock, for good: harmless while you watch, not when
+nobody does. Each runs under a time limit (`RELAY_AGENT_TIMEOUT`, 60 minutes, and
+`RELAY_VERIFY_TIMEOUT`, 30), in a process group of its own, so that when time is up every process
+it started is stopped, not only the first: TERM, then KILL if that was not enough. The step fails
+saying it timed out, and a limit that isn't a number of minutes is refused before anything runs.
+
 **The checks vouch for the exact code they saw.** verify and scope record a fingerprint of the
 change in the worktree (`CHECKED_TREE` in `meta`: a hash of the full diff from the base, new files
 included, as the auditor reads it). Before every step, and at each turn of `run`, rei-relay compares
@@ -444,6 +451,8 @@ None are needed. Each setting has one owner, so no file ever overrides another:
 | `RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT` | | user | a custom agent's commands |
 | `RELAY_ALLOW_SELF_AUDIT` | | user | `1` lets an agent audit its own work |
 | `RELAY_CHECK_NEW_TESTS` | `1` | user | `0` turns off the check that new tests fail without the change |
+| `RELAY_AGENT_TIMEOUT` | `60` | user | minutes an agent may run before it is stopped, with every process it started; `0` for no limit |
+| `RELAY_VERIFY_TIMEOUT` | `30` | user | the same for the verify command (a test runner in watch mode never ends); `0` for no limit |
 | `RELAY_NOTIFY` | `auto` | user | `auto`, `off`, or a command: see Notifications |
 | `RELAY_REPOS` | | user | repos `serve`'s New run may start in, besides those your runs use: `~/www/rei:~/www/other` |
 | `RELAY_VERIFY` | detected | project | the verify command (`npx tsc --noEmit && npm test` for TypeScript) |
