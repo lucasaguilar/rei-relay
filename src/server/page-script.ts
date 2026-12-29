@@ -29,14 +29,15 @@ export const PAGE_JS = `(() => {
   let openFolder = async () => {}, chosen;
   if (form) {
     const T = JSON.parse(form.dataset.text), $ = (id) => form.querySelector("#" + id);
-    const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
+    // Backslashes doubled: this script is a template literal, which would eat single ones.
+    const fill = (s, v) => s.replace(/\\{(\\w+)\\}/g, (_, k) => String(v[k] ?? ""));
     const key = $("nr-key"), text = $("nr-text"), folderIn = $("nr-folder"), browser = $("nr-browser"), found = $("nr-found");
     const review = form.querySelector("[data-do=review]"), doIt = form.querySelector("[data-do=do]");
     // The run's name comes from the request's key (PROJ-123) until the person types one.
     key.addEventListener("input", () => { key.dataset.typed = key.value ? "1" : ""; });
     text.addEventListener("input", () => {
       if (key.dataset.typed) return;
-      const m = /\b[A-Z][A-Z0-9]+-\d+\b/.exec(text.value);
+      const m = /\\b[A-Z][A-Z0-9]+-\\d+\\b/.exec(text.value);
       key.value = m ? m[0] : "";
     });
     const folderButton = (label, path, git) => {
