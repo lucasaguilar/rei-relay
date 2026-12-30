@@ -17,6 +17,18 @@ const IMPLEMENT_TOOLS = [
 ];
 const DENIED_TOOLS = ["Bash(git commit:*)", "Bash(git push:*)", "Bash(gh:*)", "Bash(git reset:*)", "Bash(git checkout:*)"];
 
+/**
+ * Claude Code's flags for each mode. The built-in list fits a Node project tested with vitest; any
+ * other stack needs its own commands (an Angular one: npx ng, npm install), or a headless Claude is
+ * denied them and stops without changing anything. `extra` is RELAY_CLAUDE_ALLOW, comma-separated,
+ * and only for editing: planning stays read-only. The denied list always wins.
+ */
+export function claudeArgs(mode: "read" | "edit", extra: string | undefined): string[] {
+  if (mode === "read") return ["-p", "--permission-mode", "dontAsk", "--allowedTools", ...PLAN_TOOLS];
+  const yours = (extra ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  return ["-p", "--permission-mode", "acceptEdits", "--allowedTools", ...IMPLEMENT_TOOLS, ...yours, "--disallowedTools", ...DENIED_TOOLS];
+}
+
 interface Invocation {
   readonly program: string;
   readonly args: readonly string[];
@@ -38,10 +50,7 @@ export class CliAgents implements Agents {
       return { program: this.settings.get("RELAY_REI") || "rei", args: [...sub, "--workspace", workspace, "--no-input", prompt], promptOnStdin: false };
     }
     if (agent === "claude") {
-      const args =
-        mode === "read"
-          ? ["-p", "--permission-mode", "dontAsk", "--allowedTools", ...PLAN_TOOLS]
-          : ["-p", "--permission-mode", "acceptEdits", "--allowedTools", ...IMPLEMENT_TOOLS, "--disallowedTools", ...DENIED_TOOLS];
+      const args = claudeArgs(mode, this.settings.get("RELAY_CLAUDE_ALLOW"));
       return { program: this.settings.get("RELAY_CLAUDE") || "claude", args, promptOnStdin: true };
     }
     const command = this.settings.get(customCommandKey(agent, mode));

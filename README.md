@@ -537,6 +537,7 @@ None are needed. Each setting has one owner, so no file ever overrides another:
 | `RELAY_WORKTREES_DIR` | `{parent}/worktrees/{repo}` | user | where worktrees go when the repo has no wt-bro |
 | `RELAY_REI` | `rei` | user | another REI binary, e.g. one built in a worktree |
 | `RELAY_CLAUDE` | `claude` | user | another agent in place of Claude Code |
+| `RELAY_CLAUDE_ALLOW` | | user | more tools for Claude when it implements or fixes, comma-separated: `Bash(npx ng:*), Bash(npm install:*)`. Committing, pushing and `gh` stay denied |
 | `RELAY_LANG` | `en` | user | the report's language: `en` or `es` |
 | `RELAY_AGENT_<STEP>` | see above | user | which agent does that step |
 | `RELAY_AGENT_CMD_<NAME>_READ` / `_EDIT` | | user | a custom agent's commands |
