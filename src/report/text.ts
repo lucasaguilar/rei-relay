@@ -130,6 +130,7 @@ const en = {
   logs: "Logs",
   logsNote: "What each step's commands and agents wrote. Each opens live: it follows the log while the step writes it.",
   logLive: "Live: the page follows the log while the step writes it.",
+  refused: (step: string, why: string) => `${step} did not start: ${why}`,
   unchecked: "The code in the worktree changed after it was checked: what you'd commit is not what was verified. 'rei-relay run' checks it again.",
   stages: {
     label: "Stages",
@@ -283,6 +284,7 @@ const es: typeof en = {
   logs: "Logs",
   logsNote: "Lo que escribieron los comandos y agentes de cada paso. Cada uno se abre en vivo: sigue el log mientras el paso escribe.",
   logLive: "En vivo: la página sigue el log mientras el paso escribe.",
+  refused: (step: string, why: string) => `${step} no arrancó: ${why}`,
   unchecked: "El código del worktree cambió después de verificarlo: lo que commitearías no es lo que se verificó. 'rei-relay run' lo vuelve a chequear.",
   stages: {
     label: "Etapas",

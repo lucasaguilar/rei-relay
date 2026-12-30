@@ -50,3 +50,11 @@ describe("the page script's dialogs", () => {
     expect(PAGE_JS).not.toMatch(/\b(prompt|confirm|alert)\(/);
   });
 });
+
+// rei-chat-secrets, 2026-12-30: a stage was an anchor, which scrolled the bar off the screen.
+describe("a stage's panel", () => {
+  it("opens in place: the click is the script's, not a jump to an anchor", () => {
+    expect(PAGE_JS).toMatch(/closest\('\.stage a\[href\^="#stage-"\]/);
+    expect(PAGE_JS).toContain("e.preventDefault()");
+  });
+});

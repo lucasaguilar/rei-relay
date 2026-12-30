@@ -19,6 +19,29 @@ export const PAGE_JS = `(() => {
     } catch { /* serve is restarting: ask again next time */ }
   }, 2000);
 
+  // A stage's panel opens in place: an anchor would scroll the bar off the screen, and the bar is
+  // what the person is looking at. Kept across the reloads that follow the run, per page.
+  document.body.classList.add("js");
+  const stageKey = "rei-relay-stage:" + location.pathname;
+  let openStage = "";
+  const showStage = (name) => {
+    openStage = name;
+    for (const p of document.querySelectorAll(".stage-panel")) p.classList.toggle("open", p.id === "stage-" + name);
+    for (const a of document.querySelectorAll(".stage a")) a.parentElement.classList.toggle("sel", a.getAttribute("href") === "#stage-" + name);
+    if (name) sessionStorage.setItem(stageKey, name); else sessionStorage.removeItem(stageKey);
+  };
+  if (location.hash.startsWith("#stage-")) {
+    showStage(location.hash.slice(7));
+    history.replaceState(null, "", location.pathname + location.search);
+  } else showStage(sessionStorage.getItem(stageKey) || "");
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest('.stage a[href^="#stage-"], .stage-panel a.close');
+    if (!link) return;
+    e.preventDefault();
+    const name = link.classList.contains("close") ? "" : link.getAttribute("href").slice(7);
+    showStage(name === openStage ? "" : name);
+  });
+
   // A link to a piece of evidence opens it: a closed <details> as a target shows only its title.
   const openTarget = () => {
     const el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));

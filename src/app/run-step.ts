@@ -40,14 +40,29 @@ function stepHeld(ctx: Context, run: RunStore, step: string): boolean {
   // Before the gate, so that code edited by hand since the last check voids it now.
   if (step !== "implement" && step !== "fix") noticeOutsideChange(ctx, run);
   const why = refusal(step, run.snapshot(), { allowSelfAudit: setting(ctx, "RELAY_ALLOW_SELF_AUDIT") === "1" });
-  if (why) throw new Refusal(why);
+  if (why) throw refused(run, step, why);
   const start = ctx.clock.nowMs();
-  const { result, detail = "" } = STEPS[step](ctx, run);
+  let outcome;
+  try {
+    outcome = STEPS[step](ctx, run);
+  } catch (e) {
+    if (e instanceof Refusal) throw refused(run, step, e.message);
+    throw e;
+  }
+  const { result, detail = "" } = outcome;
   const seconds = Math.floor((ctx.clock.nowMs() - start) / 1000);
   // steps.tsv is the run's history: the report and every gate read only this file.
   run.appendStep({ at: ctx.clock.nowIso(), step, result, seconds, detail });
   ctx.output.out(`rei-relay: ${step} -> ${result} (${seconds}s)${detail ? ` - ${detail}` : ""}`);
   return result === "pass";
+}
+
+// A refused step never ran, so steps.tsv gets no line for it, and the page would still say "next:
+// audit, run it". refused.txt says which step and why, with how many steps had run: once another
+// runs, it is old news and the page stops showing it.
+function refused(run: RunStore, step: string, message: string): Refusal {
+  run.write("refused.txt", `${run.snapshot().steps.length}\t${step}\t${message.replace(/\s+/g, " ")}\n`);
+  return new Refusal(message);
 }
 
 export type RunExit = 0 | 1 | 2;

@@ -124,6 +124,13 @@ export function logPage(key: string, name: string, log: string, t: Text, links: 
   return page(t, `${name} · ${key} · rei-relay`, body);
 }
 
+// The step that was refused before it started, and why: no step ran since, so it is the news.
+function refusedLine(run: v.RunSource, t: Text): string {
+  const [count = "", step = "", message = ""] = run.read("refused.txt").replace(/\n$/, "").split("\t");
+  if (!step || Number(count) !== run.snapshot.steps.length) return "";
+  return `<div class="state bad">${esc(t.refused(step, message))}</div>`;
+}
+
 // Always on top while a step runs: a run waiting on a slow agent looks the same as a stuck one.
 function moving(run: v.RunSource, t: Text, startedHere: boolean): string {
   if (!run.busy && !startedHere) return "";
@@ -145,7 +152,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
     whereLine(m("REPO"), run.where, t) +
-    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` + why(run, t, links) + help(run, t) + agentBox(run, t) +
+    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` + refusedLine(run, t) + why(run, t, links) + help(run, t) + agentBox(run, t) +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t, c) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]

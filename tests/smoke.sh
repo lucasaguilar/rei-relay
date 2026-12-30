@@ -428,6 +428,15 @@ code=0; "$RELAY" run AUTOFAIL --from verify >"$T/out" 2>&1 || code=$?
 check "run --from verify, after the command was fixed by hand: verify again, then on to scope and audit" \
   '[[ "$(cut -f2,3 "$T/runs/AUTOFAIL/steps.tsv" | tail -n +$((before + 1)) | head -2 | tr "\t\n" ": ")" == "verify:pass scope:pass " ]] && cut -f2 "$T/runs/AUTOFAIL/steps.tsv" | grep -q audit'
 
+"$RELAY" new AUTOREF --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --workflow quick >/dev/null
+"$RELAY" run AUTOREF >/dev/null 2>&1 || true
+approve AUTOREF plan >/dev/null
+echo "DIFF_MAX_CHARS=10" >>"$T/runs/AUTOREF/meta"
+code=0; "$RELAY" run AUTOREF >"$T/out" 2>&1 || code=$?
+"$RELAY" report AUTOREF >/dev/null
+check "a step refused before it starts says so on the run's page, not only in a log" \
+  '[[ $code -eq 1 ]] && grep -q "over 10" "$T/out" && grep -q "audit did not start: the diff is" "$T/runs/AUTOREF/report.html"'
+
 echo "# notifications when run waits, stops or is done"
 cat >"$T/bin/notifier" <<EOF
 #!/usr/bin/env bash

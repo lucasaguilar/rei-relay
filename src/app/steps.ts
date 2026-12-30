@@ -1,6 +1,7 @@
 // What each step does once its gate let it through (gates.ts decides whether it may run). A step
 // passes or fails on files and exit codes, never on what an agent says about itself.
 
+import { lockfiles } from "../domain/lockfiles.js";
 import { join } from "node:path";
 import { agentOf, agentsOfRun, ignoredOf, modeOf } from "../domain/agents.js";
 import {
@@ -182,7 +183,9 @@ function scope(ctx: Context, run: RunStore): StepResult {
 function audit(ctx: Context, run: RunStore): StepResult {
   const wt = worktreeOf(ctx, run);
   const meta = run.meta();
-  const diff = ctx.vcs.fullDiff(wt, meta.get("BASE_SHA") ?? "", ignoredOf(meta));
+  const base = meta.get("BASE_SHA") ?? "";
+  const locks = lockfiles(ctx.vcs.changedFiles(wt, base, ignoredOf(meta)));
+  const diff = ctx.vcs.fullDiff(wt, base, [...ignoredOf(meta), ...locks]);
   run.write("change.diff", diff);
   const tooBig = diffTooBig(Buffer.byteLength(diff), Number(meta.get("DIFF_MAX_CHARS") || DEFAULT_DIFF_MAX_CHARS));
   if (tooBig) throw new Refusal(tooBig);
@@ -194,7 +197,8 @@ function audit(ctx: Context, run: RunStore): StepResult {
   const planText = run.exists("PLAN.md") ? text(run, "PLAN.md") : "No plan: this change was written outside rei-relay. Judge it against the task alone.";
   const prompt = writePrompt(ctx, run, "audit", [
     ["TASK", text(run, "TASK.md")], ["PLAN", planText], ["VERIFY", text(run, "verify-summary.txt")],
-    ["CLAIMS", claims], ["DIFF", diff],
+    // Told, not shown: the template has one place for the change, and this is part of it.
+    ["CLAIMS", claims], ["DIFF", locks.length ? `${diff}\n(Also changed, left out of this diff because the package manager generates them: ${locks.join(" ")})\n` : diff],
   ]);
   const failed = callAgent(ctx, run, "audit", "AUDIT.md", wt, prompt);
   if (failed) return failed;
