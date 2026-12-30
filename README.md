@@ -337,6 +337,8 @@ A run's page offers only what `rei-relay run` would do next:
   right above it. You type the run key, as at the terminal, and the approval is for the version
   you read: if `PLAN.md` changed since the page showed it, the approval is refused until you
   reload and read it again. `steps.tsv` records it as `by hand, in a paired browser`.
+- **Each stage** in the bar opens its panel: what it gave, a link to its evidence, and, for a step
+  that may run again, the exact command and a button for it (`rei-relay run KEY --from <step>`).
 
 **Edit**, under the document a run waits on you for, lets you change and save it right there:
 `TASK.md` when the task waits for your approval or the analysis asked you questions, `PLAN.md`
@@ -398,6 +400,11 @@ rei-relay run X          # implement, verify, scope, audit (one fix round if ask
 | 0 | done: the audit passed after the last code change |
 | 2 | waiting for you: an approval, or answers to the analysis' questions |
 | 1 | a step failed or was refused; `rei-relay run` again retries it |
+
+`rei-relay run KEY --from <step>` runs that step again first, then goes on the same way: for a step
+whose answer was wrong for a reason outside it, such as an agent denied a command it needed, or a
+verify command you fixed by hand. The step's own gate still decides (implement needs the approved
+plan). Never `intake`, which would write over the TASK.md you edited, nor `worktree`.
 
 `rei-relay step` still runs one step by hand.
 

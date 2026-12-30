@@ -419,6 +419,14 @@ approve AUTOFAIL plan >/dev/null
 code=0; "$RELAY" run AUTOFAIL >"$T/out" 2>&1 || code=$?
 check "a failing verify stops the run, exit 1, without an audit" \
   '[[ $code -eq 1 ]] && grep -q "verify" "$T/out" && ! cut -f2 "$T/runs/AUTOFAIL/steps.tsv" | grep -q audit'
+before="$(lines AUTOFAIL)"
+code=0; "$RELAY" run AUTOFAIL --from intake >"$T/out" 2>&1 || code=$?
+check "run --from refuses intake, which would write over your TASK.md" \
+  '[[ $code -ne 0 ]] && grep -q "TASK.md" "$T/out" && [[ "$(lines AUTOFAIL)" == "$before" ]]'
+echo "VERIFY=test -f a.txt" >>"$T/runs/AUTOFAIL/meta"
+code=0; "$RELAY" run AUTOFAIL --from verify >"$T/out" 2>&1 || code=$?
+check "run --from verify, after the command was fixed by hand: verify again, then on to scope and audit" \
+  '[[ "$(cut -f2,3 "$T/runs/AUTOFAIL/steps.tsv" | tail -n +$((before + 1)) | head -2 | tr "\t\n" ": ")" == "verify:pass scope:pass " ]] && cut -f2 "$T/runs/AUTOFAIL/steps.tsv" | grep -q audit'
 
 echo "# notifications when run waits, stops or is done"
 cat >"$T/bin/notifier" <<EOF
@@ -698,7 +706,7 @@ check "the right code pairs the browser, with an HttpOnly, SameSite cookie" \
 get -b "$JAR" "$URL/run/PAGE" >/dev/null
 HASH="$(sed -n 's/.*data-action="approve" data-gate="plan" data-hash="\([0-9a-f]*\)".*/\1/p' "$T/body")"
 check "a paired browser waiting on the plan gets the approve button, with PLAN.md open" \
-  '[[ -n $HASH ]] && grep -q "<details open><summary>[^<]*<span class=\"mut\">PLAN.md" "$T/body"'
+  '[[ -n $HASH ]] && grep -q "<details[^>]* open><summary>[^<]*<span class=\"mut\">PLAN.md" "$T/body"'
 check "approving needs the run key typed" \
   '[[ "$(act /run/PAGE/approve "{\"gate\":\"plan\",\"key\":\"NOPE\",\"hash\":\"$HASH\"}")" == 409 ]] && [[ ! -e $T/runs/PAGE/approved/plan ]]'
 check "... and approves only what the run waits for" \
@@ -731,6 +739,16 @@ check "Run starts rei-relay run" '[[ "$(act /run/PAGE/run "{}")" == 200 ]]'
 for _ in $(seq 100); do get -b "$JAR" "$URL/run/PAGE" >/dev/null; grep -q "is running" "$T/body" || break; sleep 0.2; done
 check "... which runs the steps, its output in logs/run.log" \
   'grep -q "implement" "$T/runs/PAGE/steps.tsv" && grep -q "rei-relay: implement -> pass" "$T/runs/PAGE/logs/run.log"'
+get -b "$JAR" "$URL/run/PAGE" >/dev/null
+check "each stage links to its panel: the command for a terminal, and the button to run it again and go on" \
+  'grep -q "href=\"#stage-verify\"" "$T/body" && grep -q "rei-relay run PAGE --from verify" "$T/body" && grep -q "data-action=\"redo\" data-step=\"verify\"" "$T/body"'
+check "... never for intake, from a page either" \
+  '[[ "$(act /run/PAGE/run "{\"from\":\"intake\"}")" == 409 ]] && grep -q "TASK.md" "$T/body"'
+before="$(lines PAGE)"
+check "Run again from verify starts rei-relay run --from verify" '[[ "$(act /run/PAGE/run "{\"from\":\"verify\"}")" == 200 ]]'
+for _ in $(seq 100); do get -b "$JAR" "$URL/run/PAGE" >/dev/null; grep -q "is running" "$T/body" || break; sleep 0.2; done
+check "... which runs verify again, then on" \
+  '[[ "$(cut -f2 "$T/runs/PAGE/steps.tsv" | tail -n +$((before + 1)) | head -1)" == verify ]] && grep -q "run PAGE --from verify\|verify -> " "$T/runs/PAGE/logs/run.log"'
 get "$URL/" >/dev/null
 check "the index offers an unpaired browser only the pairing box" 'grep -q "pair-code" "$T/body" && ! grep -q "nr-text" "$T/body"'
 get -b "$JAR" "$URL/" >/dev/null

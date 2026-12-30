@@ -19,7 +19,8 @@ const USAGE = `Usage:
                                (--repo may be a worktree; --base HEAD: only what isn't committed)
   rei-relay step <KEY> <step>      intake | worktree | analyze | plan | implement | verify | scope | audit | fix
   rei-relay workflows              the workflows you can pick, and their steps
-  rei-relay run <KEY>              the next steps, until an approval, a failure or the end
+  rei-relay run <KEY> [--from <step>]   the next steps, until an approval, a failure or the end
+                               --from: that step again first (an agent that was denied a command), then on
                                exit 0 done, 2 waiting for you, 1 a step failed
   rei-relay approve <KEY> <gate>   task | plan   (at a terminal: you type the run's key)
   rei-relay status [<KEY>]
@@ -82,9 +83,13 @@ export function main(argv: string[], ctx: Context = compose()): number {
         if (!key || !step) throw new Refusal("step: usage: rei-relay step <KEY> <step>");
         return runStep(ctx, key, step) ? 0 : 1;
       }
-      case "run":
-        if (!args[0]) throw new Refusal("run: usage: rei-relay run <KEY>");
-        return runUntilStop(ctx, args[0]);
+      case "run": {
+        const [key, flag, from, extra] = args;
+        if (!key || (flag !== undefined && (flag !== "--from" || !from)) || extra !== undefined) {
+          throw new Refusal("run: usage: rei-relay run <KEY> [--from <step>]");
+        }
+        return runUntilStop(ctx, key, from);
+      }
       case "approve":
         approve(ctx, args[0] ?? "", args[1] ?? "");
         return 0;

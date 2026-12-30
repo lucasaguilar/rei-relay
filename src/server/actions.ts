@@ -101,7 +101,7 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
       return json(200, approveFromPage(ctx, key, field(body, "gate"), field(body, "key"), field(body, "hash")));
     }
     if (state.running.has(key)) return json(409, `rei-relay run ${key} is already running from a page`);
-    const message = startRun(ctx, key, () => state.running.delete(key));
+    const message = startRun(ctx, key, () => state.running.delete(key), field(body, "from") || undefined);
     state.running.add(key);
     return json(200, message);
   } catch (e) {

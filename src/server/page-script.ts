@@ -19,6 +19,14 @@ export const PAGE_JS = `(() => {
     } catch { /* serve is restarting: ask again next time */ }
   }, 2000);
 
+  // A link to a piece of evidence opens it: a closed <details> as a target shows only its title.
+  const openTarget = () => {
+    const el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el && el.tagName === "DETAILS") el.open = true;
+  };
+  addEventListener("hashchange", openTarget);
+  openTarget();
+
   async function post(url, body) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const answer = await r.json().catch(() => ({ message: r.statusText }));
@@ -135,6 +143,8 @@ export const PAGE_JS = `(() => {
       const gate = button.dataset.gate;
       // Typed in the page: a browser inside another app may never show its own dialogs.
       result = await send(path + "/approve", { gate, key: val("approve-key").trim(), hash: button.dataset.hash });
+    } else if (button.dataset.action === "redo") {
+      result = await send(path + "/run", { from: button.dataset.step });
     } else {
       button.disabled = true;
       result = await send(path + "/run", {});

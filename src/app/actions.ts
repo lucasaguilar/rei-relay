@@ -3,9 +3,10 @@
 // still needs the run key typed by a person, on the very file they had in view.
 
 import { nextStep } from "../domain/next-step.js";
+import { redoable, redoRefusal } from "../domain/redo.js";
 import type { Controls } from "../report/page.js";
 import { gateFile, recordApproval } from "./commands.js";
-import { Refusal, type Context } from "./context.js";
+import { Refusal, setting, type Context } from "./context.js";
 import { busyMessage } from "../domain/run-lock.js";
 import { holderOf, withRunLock } from "./run-lock.js";
 import { findRun } from "./run-step.js";
@@ -62,9 +63,10 @@ export function controlsFor(ctx: Context, key: string, paired: boolean, startedH
   if (!paired || running) return { key, paired, running };
   const run = ctx.openRun(findRun(ctx, key));
   const editable = editableFiles(ctx, key).map((file) => ({ file, hash: textHash(run.read(file) ?? "") }));
-  if (!o) return { key, paired, running, editable };
-  if (o.kind === "run") return { key, paired, running, canRun: true, editable };
-  return { key, paired, running, editable, approve: { gate: o.gate, hash: textHash(run.read(gateFile(run, o.gate)) ?? "") } };
+  const redo = redoable(run.snapshot(), gateOptions(ctx));
+  if (!o) return { key, paired, running, editable, redo };
+  if (o.kind === "run") return { key, paired, running, canRun: true, editable, redo };
+  return { key, paired, running, editable, redo, approve: { gate: o.gate, hash: textHash(run.read(gateFile(run, o.gate)) ?? "") } };
 }
 
 /** An approval from a paired page. <typed> is what the person typed; <hash>, the file they saw. */
@@ -81,14 +83,23 @@ export function approveFromPage(ctx: Context, key: string, gate: string, typed: 
   return `${gate} approved`;
 }
 
-/** Starts 'rei-relay run <key>' in the background, its output in the run's logs/run.log. */
-export function startRun(ctx: Context, key: string, onExit: (code: number) => void): string {
+const gateOptions = (ctx: Context) => ({ allowSelfAudit: setting(ctx, "RELAY_ALLOW_SELF_AUDIT") === "1" });
+
+/**
+ * Starts 'rei-relay run <key>' in the background, its output in the run's logs/run.log. With
+ * <from>, 'run --from <from>': that step again, then on.
+ */
+export function startRun(ctx: Context, key: string, onExit: (code: number) => void, from?: string): string {
   const dir = findRun(ctx, key);
   // The child would refuse too, but only in logs/run.log: say it here, where the person clicked.
   const holder = holderOf(ctx, ctx.openRun(dir));
   if (holder) throw new Refusal(busyMessage(key, holder));
-  if (offer(ctx, key)?.kind !== "run") throw new Refusal(`${key} has no step to run now`);
+  if (from) {
+    const why = redoRefusal(from, ctx.openRun(dir).snapshot(), gateOptions(ctx));
+    if (why) throw new Refusal(why);
+  } else if (offer(ctx, key)?.kind !== "run") throw new Refusal(`${key} has no step to run now`);
   const [program = "", ...args] = ctx.paths.self;
-  ctx.shell.start(program, [...args, "run", key], ctx.openRun(dir).path("logs/run.log"), onExit);
-  return `rei-relay run ${key} started: its output goes to logs/run.log`;
+  const command = from ? ["run", key, "--from", from] : ["run", key];
+  ctx.shell.start(program, [...args, ...command], ctx.openRun(dir).path("logs/run.log"), onExit);
+  return `rei-relay ${command.join(" ")} started: its output goes to logs/run.log`;
 }

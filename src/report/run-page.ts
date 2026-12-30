@@ -8,7 +8,8 @@ import { failedLog, LOG_COLOUR, logTail } from "./logs.js";
 import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
 import { fmtSecs, page, pairingBox, pill, resultCls, type Controls, type Links } from "./page.js";
 import type { Text } from "./text.js";
-import { stages } from "./stages.js";
+import { stages, type Stage } from "./stages.js";
+import { redoable, redoRefusal } from "../domain/redo.js";
 import * as v from "./view.js";
 
 const hhmm = (at: string): string => at.slice(11, 16);
@@ -17,16 +18,45 @@ const STATE_MARK: Record<string, string> = {
   done: "✓", failed: "✗", running: "●", waiting: "✋", next: "→", stale: "↻", pending: "·", skipped: "–",
 };
 
+// Where each step's evidence is on this page: the panel links there, and the script opens it.
+const EVIDENCE: Record<string, string> = {
+  intake: "ev-TASK.md", analyze: "ev-ANALYSIS.md", plan: "ev-PLAN.md", "approve-plan": "ev-PLAN.md", "approve-task": "ev-TASK.md",
+  implement: "ev-IMPLEMENT.md", fix: "ev-FIX.md", verify: "ev-verify", scope: "scope", audit: "ev-AUDIT.md",
+};
+
 // Every stage of the workflow, who is in charge of it, and where it stands: the run at a glance.
-function stageBar(run: v.RunSource, t: Text): string {
-  const items = stages(run.snapshot, run.busy ?? false).map((s) => {
-    const name = s.name === "approve-task" ? t.stages.approveTask : s.name === "approve-plan" ? t.stages.approvePlan : s.name;
-    const who = s.who === "you" ? t.stages.you : s.who === "relay" ? "rei-relay" : v.actorLabel(s.who);
+// Each is a link to its panel, which the CSS shows while it is the page's target: no script needed.
+function stageBar(run: v.RunSource, t: Text, c?: Controls): string {
+  const all = stages(run.snapshot, run.busy ?? false);
+  const label = (s: Stage) => (s.name === "approve-task" ? t.stages.approveTask : s.name === "approve-plan" ? t.stages.approvePlan : s.name);
+  const whoOf = (s: Stage) => (s.who === "you" ? t.stages.you : s.who === "relay" ? "rei-relay" : v.actorLabel(s.who));
+  const items = all.map((s) => {
     const tip = t.stages.state[s.state] + (s.detail ? `: ${s.detail}` : "");
-    return `<li class="stage st-${s.state}" title="${esc(tip)}"><span class="mark">${STATE_MARK[s.state] ?? ""}</span>` +
-      `<b>${esc(name)}</b><span class="who ${v.actorCls(s.who)}">${esc(who)}</span></li>`;
+    return `<li class="stage st-${s.state}" title="${esc(tip)}"><a href="#stage-${esc(s.name)}"><span class="mark">${STATE_MARK[s.state] ?? ""}</span>` +
+      `<b>${esc(label(s))}</b><span class="who ${v.actorCls(s.who)}">${esc(whoOf(s))}</span></a></li>`;
   });
-  return `<ol class="stages" aria-label="${esc(t.stages.label)}">${items.join("")}</ol>`;
+  return `<ol class="stages" id="stages" aria-label="${esc(t.stages.label)}">${items.join("")}</ol>` +
+    all.map((s) => stagePanel(run, t, s, label(s), whoOf(s), c)).join("");
+}
+
+// One stage up close: what it gave, where its evidence is, and how to run it again and go on.
+// The command is the same at a terminal; the button, only where serve says the step may run again.
+function stagePanel(run: v.RunSource, t: Text, s: Stage, label: string, who: string, c?: Controls): string {
+  const key = run.snapshot.meta.get("KEY") || basename(run.dir);
+  const options = { allowSelfAudit: false };
+  const again = c?.redo ? c.redo.includes(s.name) : redoable(run.snapshot, options).includes(s.name);
+  const ran = run.snapshot.steps.some((r) => r.step === s.name);
+  const why = ran && !again && !s.name.startsWith("approve-") ? redoRefusal(s.name, run.snapshot, options) : undefined;
+  const ev = EVIDENCE[s.name];
+  const button = again && c?.paired && !c.running
+    ? `<div class="controls" data-key="${esc(key)}"><button data-action="redo" data-step="${esc(s.name)}">${esc(t.stages.redo(s.name))}</button>` +
+      `<div class="msg"></div></div>`
+    : "";
+  return `<div class="stage-panel" id="stage-${esc(s.name)}"><a class="close" href="#stages">×</a>` +
+    `<p><b>${esc(label)}</b> · ${esc(who)} · ${esc(t.stages.state[s.state] ?? s.state)}${s.detail ? `: ${esc(s.detail)}` : ""}</p>` +
+    (ev ? `<p><a href="#${esc(ev)}">${esc(t.stages.evidence)}</a></p>` : "") +
+    (again ? `<p class="mut">${esc(t.stages.redoNote)}</p><pre class="cmd">rei-relay run ${esc(key)} --from ${esc(s.name)}</pre>${button}` : "") +
+    (why ? `<p class="mut">${esc(why)}</p>` : "") + `</div>`;
 }
 
 // Where the run works, in full: which repo, which folder to open, which branch to commit on.
@@ -66,10 +96,12 @@ function agentBox(run: v.RunSource, t: Text): string {
   const a = run.agent;
   if (!a) return "";
   const reason = v.waitingFor(run.snapshot);
-  const log = failedLog(run.snapshot);
+  // Scope finding nothing changed has no log: what the implementer wrote says why.
+  const lastStep = run.snapshot.steps.at(-1)?.step;
+  const log = failedLog(run.snapshot) ?? (lastStep === "scope" || lastStep === "implement" ? "IMPLEMENT.md" : undefined);
   const failed = !reason && v.stateOf(run.snapshot, t)[0] === "bad";
   if (!reason && !failed) return "";
-  const ask = reason ? t.agent.prompt[reason](a.evidence) : t.agent.prompt.failed(a.evidence, log ?? "steps.tsv");
+  const ask = reason ? t.agent.prompt[reason](a.evidence) : t.agent.prompt.failed(a.evidence, log);
   const noHub = a.viaHub ? "" : `<p class="mut">${esc(t.agent.noHub)}</p>` +
     `<pre>cd ${esc(a.repo)}\nln -s ~/www/wt-bro .wt-bro\n.wt-bro/wt init</pre>`;
   return `<div class="agent-box"><h3>${esc(t.agent.title)}</h3>` +
@@ -98,7 +130,8 @@ function moving(run: v.RunSource, t: Text, startedHere: boolean): string {
   return `<div class="running"><span class="spin"></span>${esc(t.running(v.movingStep(run.snapshot) ?? "…"))}</div>`;
 }
 
-function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, startedHere = false): string {
+function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c?: Controls): string {
+  const startedHere = c?.running ?? false;
   const { meta } = run.snapshot;
   const m = (k: string) => meta.get(k) ?? "";
   const last = rs.at(-1);
@@ -113,7 +146,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, s
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
     whereLine(m("REPO"), run.where, t) +
     moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` + why(run, t, links) + help(run, t) + agentBox(run, t) +
-    (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t) +
+    (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t, c) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
       .map(([a, label]) => `<div class="tile"><b class="${v.actorCls(a)}">${fmtSecs(v.secondsBy(rs, a))}</b><span>${esc(label)}</span></div>`)
@@ -143,7 +176,7 @@ function scopeTable(run: v.RunSource, t: Text): string {
   const planned = v.planFiles(run.read("PLAN.md"));
   const changed = run.read("changed-files.txt").split("\n").filter(Boolean);
   const all = [...new Set([...planned, ...changed])].sort();
-  let out = `<h2>${t.scope}</h2><table><tr><th>${t.file}</th><th>${t.inPlan}</th><th>${t.changed}</th></tr>`;
+  let out = `<h2 id="scope">${t.scope}</h2><table><tr><th>${t.file}</th><th>${t.inPlan}</th><th>${t.changed}</th></tr>`;
   for (const f of all) {
     const p = planned.includes(f);
     const c = changed.includes(f);
@@ -220,7 +253,8 @@ function evidence(run: v.RunSource, t: Text, open?: string, c?: Controls): strin
     const shown = file === "change.diff" ? renderDiff(content)
       : file?.endsWith(".md") ? `<div class="md">${renderMarkdown(content)}</div>`
       : `<pre>${esc(content)}</pre>`;
-    out += `<details${file && file === open ? " open" : ""}><summary>${esc(label)}${file ? ` <span class="mut">${esc(file)}</span>` : ""}</summary>` +
+    const id = file ? `ev-${file}` : "ev-verify";
+    out += `<details id="${esc(id)}"${file && file === open ? " open" : ""}><summary>${esc(label)}${file ? ` <span class="mut">${esc(file)}</span>` : ""}</summary>` +
       `${shown}${editor(c, file, content, t)}</details>`;
   }
   return out;
@@ -230,7 +264,7 @@ export function runPage(run: v.RunSource, t: Text, links: Links, c?: Controls): 
   const rs = v.rows(run.snapshot);
   // The file waiting for your approval is open, so you read it where you approve it.
   const open = c?.approve ? GATE_FILE[c.approve.gate] : undefined;
-  const body = header(run, rs, t, links, c?.running) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
+  const body = header(run, rs, t, links, c) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
     stepsTable(rs, t) + evidence(run, t, open, c) + logList(run, t, links) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
   return page(t, `${run.snapshot.meta.get("KEY") ?? "run"} · rei-relay`, body);
 }

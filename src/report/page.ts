@@ -63,6 +63,7 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 .back{display:inline-block;margin-bottom:18px;font:13px var(--mono)}
 .stages{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0;padding:0}
 .stage{display:flex;flex-direction:column;min-width:92px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font:12px var(--mono)}
+.stage a{display:flex;flex-direction:column;color:inherit;text-decoration:none}.stage:hover{border-color:var(--line-2)}.stage-panel{display:none;position:relative;margin:8px 0 0;padding:10px 14px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--panel)}.stage-panel:target{display:block}.stage-panel p{margin:4px 0}.stage-panel .close{position:absolute;right:12px;top:6px;text-decoration:none;color:var(--dim)}pre.cmd{user-select:all;margin:6px 0}.stage-panel .controls{border:0;padding:0;margin:8px 0 0;background:none}
 .stage b{font:600 13px var(--sans);color:var(--text)}.stage .who{margin-top:2px}.stage .mark{font-weight:700;color:var(--dim)}
 .st-done{border-color:rgb(74 222 128/.35)}.st-done .mark{color:var(--ok)}
 .st-failed{border-color:rgb(248 113 113/.5);background:rgb(248 113 113/.07)}.st-failed .mark{color:var(--err)}
@@ -124,6 +125,8 @@ export interface Controls {
   readonly editable?: readonly { readonly file: string; readonly hash: string }[];
   /** The gate waiting for you, and a fingerprint of the file as this page shows it. */
   readonly approve?: { readonly gate: string; readonly hash: string };
+  /** The steps you may run again now, and go on from: 'rei-relay run --from'. */
+  readonly redo?: readonly string[];
 }
 
 /** The index's form for a new run, for a paired browser; undefined on a static report. */

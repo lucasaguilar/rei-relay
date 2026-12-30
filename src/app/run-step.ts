@@ -2,6 +2,7 @@
 // after another until a person is needed, a step fails or the run is done.
 
 import { refusal } from "../domain/gates.js";
+import { redoRefusal } from "../domain/redo.js";
 import { nextStep } from "../domain/next-step.js";
 import { isStepName } from "../domain/workflow.js";
 import type { Outcome } from "../ports/index.js";
@@ -52,10 +53,15 @@ function stepHeld(ctx: Context, run: RunStore, step: string): boolean {
 export type RunExit = 0 | 1 | 2;
 
 /** Exit codes, for whoever calls it: 0 the run is done, 2 it waits for you, 1 a step failed. */
-export function runUntilStop(ctx: Context, key: string): RunExit {
+export function runUntilStop(ctx: Context, key: string, from?: string): RunExit {
   const dir = findRun(ctx, key);
+  // Said before taking the run: a step that can't run again is the person's answer, not a failure.
+  if (from !== undefined) {
+    const why = redoRefusal(from, ctx.openRun(dir).snapshot(), { allowSelfAudit: setting(ctx, "RELAY_ALLOW_SELF_AUDIT") === "1" });
+    if (why) throw new Refusal(`run --from: ${why}`);
+  }
   // One hold for every step: between two of them, nothing else may slip in.
-  return withRunLock(ctx, ctx.openRun(dir), key, "rei-relay run", () => untilStop(ctx, key, dir));
+  return withRunLock(ctx, ctx.openRun(dir), key, "rei-relay run", () => untilStop(ctx, key, dir, from));
 }
 
 // Where a step's own output is, for a person to read when it didn't pass: an agent's errors, or
@@ -67,9 +73,16 @@ function outputOf(step: string): string {
   return `logs/${step}.err`;
 }
 
-function untilStop(ctx: Context, key: string, dir: string): RunExit {
+// <from>: a step to run first, again, whatever nextStep says; then on as usual. Recorded as its
+// last step, so if it fails again the run stops there instead of running it a third time.
+function untilStop(ctx: Context, key: string, dir: string, from?: string): RunExit {
   let last = "";
   let ran = 0;
+  if (from !== undefined) {
+    ran = 1;
+    last = from;
+    stepHeld(ctx, ctx.openRun(dir), from);
+  }
   let outcome: Outcome;
   let message: string;
   let code: RunExit;
