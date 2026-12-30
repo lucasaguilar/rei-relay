@@ -643,6 +643,13 @@ check "... and serve shows only the run's own logs" \
   '[[ "$(get "$URL/run/CANT/log/..%2Fmeta")" == 404 && "$(get "$URL/run/CANT/log/nope.err")" == 404 && "$(get "$URL/run/NOPE/log/intake.err")" == 404 ]]'
 check "the static report links the log file itself" \
   'grep -q "href=\"file://[^\"]*/logs/intake.err\"" "$("$RELAY" report CANT)"'
+check "... and how your own agent can help: where to open it, the evidence by its whole path, what to ask" \
+  'get "$URL/run/CANT" >/dev/null && grep -q "class=\"agent-box\"" "$T/body" && grep -qF "$T/runs/CANT/steps.tsv" "$T/body" && grep -q "wt-bro/wt init" "$T/body"'
+# With the project's .hub link (wt-bro makes one in every checkout), the agent reads it from there.
+ln -s "$T" "$T/repo/.hub"
+check "... or through the folder's .hub, when it leads to this run" \
+  'get "$URL/run/CANT" >/dev/null && grep -qF ".hub/runs/CANT/steps.tsv" "$T/body" && ! grep -q "wt-bro/wt init" "$T/body"'
+rm "$T/repo/.hub"
 get "$URL/" >/dev/null # the checks below read the index page
 check "... with an index of every run, linked to their pages" 'grep -q "href=\"/run/HAPPY\"" "$T/body"'
 check "... where nothing runs but its own script" \

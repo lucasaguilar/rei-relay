@@ -60,6 +60,24 @@ function help(run: v.RunSource, t: Text): string {
     t.help[reason].map((l) => `<li>${esc(l)}</li>`).join("") + `</ul></details>`;
 }
 
+// Your own agent can help at a wait or after a failure, from the folder the run works in: where to
+// open it, where it reads the evidence, and what to ask, ready to copy.
+function agentBox(run: v.RunSource, t: Text): string {
+  const a = run.agent;
+  if (!a) return "";
+  const reason = v.waitingFor(run.snapshot);
+  const log = failedLog(run.snapshot);
+  const failed = !reason && v.stateOf(run.snapshot, t)[0] === "bad";
+  if (!reason && !failed) return "";
+  const ask = reason ? t.agent.prompt[reason](a.evidence) : t.agent.prompt.failed(a.evidence, log ?? "steps.tsv");
+  const noHub = a.viaHub ? "" : `<p class="mut">${esc(t.agent.noHub)}</p>` +
+    `<pre>cd ${esc(a.repo)}\nln -s ~/www/wt-bro .wt-bro\n.wt-bro/wt init</pre>`;
+  return `<div class="agent-box"><h3>${esc(t.agent.title)}</h3>` +
+    `<p>${esc(t.agent.openIn)} <code>${esc(a.dir)}</code></p>` +
+    `<p>${esc(t.agent.evidence)} <code>${esc(a.evidence)}</code></p>` +
+    `<p class="mut">${esc(t.agent.ask)}</p><pre class="prompt">${esc(ask)}</pre>${noHub}</div>`;
+}
+
 function logList(run: v.RunSource, t: Text, links: Links): string {
   if (!run.logs?.length) return "";
   const key = run.snapshot.meta.get("KEY") || basename(run.dir);
@@ -94,7 +112,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, s
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
     whereLine(m("REPO"), run.where, t) +
-    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` + why(run, t, links) + help(run, t) +
+    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` + why(run, t, links) + help(run, t) + agentBox(run, t) +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]

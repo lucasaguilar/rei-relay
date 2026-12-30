@@ -15,6 +15,9 @@ export interface RunSource {
   readonly snapshot: RunSnapshot;
   read(file: string): string;
   readonly files: readonly string[];
+  /** Where your own agent can help (the run's worktree, else your folder), and how it reads the
+   *  run's evidence there: through the project's .hub link, else by the whole path. */
+  readonly agent?: { readonly dir: string; readonly evidence: string; readonly viaHub: boolean; readonly repo: string };
   /** The names in the run's logs/ folder. */
   readonly logs?: readonly string[];
   /** Something holds the run's lock now: a step of it is running. */

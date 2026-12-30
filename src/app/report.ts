@@ -2,7 +2,7 @@
 // runs, 'rei-relay serve' answers with the same pages. Read-only: it never runs a step or
 // changes a run, beyond writing report.html.
 
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { indexPage as renderIndex } from "../report/index-page.js";
 import type { Controls, Links, NewRunForm } from "../report/page.js";
 import { LOG_NAME } from "../report/logs.js";
@@ -23,6 +23,18 @@ function whereOf(ctx: Context, worktree: string | undefined): RunSource["where"]
 }
 import { findRun } from "./run-step.js";
 
+// Your agent works in the run's worktree once there is one, else in your own folder. It sees the
+// evidence as .hub/runs/<run>/ when that folder's .hub link leads to this very run (wt-bro links it
+// into every checkout); else it is given the whole path.
+function agentOf(ctx: Context, dir: string, meta: ReadonlyMap<string, string>): RunSource["agent"] {
+  const repo = meta.get("REPO") ?? "";
+  const wt = meta.get("WORKTREE");
+  const folder = wt && ctx.files.isDir(wt) ? wt : meta.get("WORKING") || repo;
+  if (!folder) return undefined;
+  const viaHub = ctx.files.read(join(folder, ".hub", "runs", basename(dir), "meta")) === ctx.files.read(join(dir, "meta"));
+  return { dir: folder, repo, viaHub, evidence: viaHub ? `.hub/runs/${basename(dir)}/` : `${dir}/` };
+}
+
 function source(ctx: Context, dir: string): RunSource {
   const run = ctx.openRun(dir);
   return {
@@ -30,6 +42,7 @@ function source(ctx: Context, dir: string): RunSource {
     logs: ctx.files.list(join(dir, "logs")).filter((n) => LOG_NAME.test(n)), busy: holderOf(ctx, run) !== undefined,
     unchecked: changedSinceChecked(ctx, run),
     where: whereOf(ctx, run.meta().get("WORKTREE")),
+    agent: agentOf(ctx, dir, run.meta()),
   };
 }
 
