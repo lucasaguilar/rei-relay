@@ -27,12 +27,13 @@ function newRunBox(f: NewRunForm, t: Text): string {
     (f.choose ? "" : `<button class="secondary" data-action="browse">${esc(n.browse)}</button>`) +
     `<div id="nr-browser" hidden></div><p id="nr-found" class="mut">${esc(n.pickFolder)}</p></div>` +
     `<div class="nr-step"><b>${esc(n.step3)}</b>` +
-    `<div class="nr-action"><button data-action="new" data-do="review" disabled>${esc(n.review)}</button><p class="mut" id="nr-review-note"></p></div>` +
-    `<div class="nr-action"><button data-action="new" data-do="do" disabled>${esc(n.doIt)}</button><p class="mut" id="nr-do-note"></p></div>` +
+    // Each option sits under the one action that reads it: a task always starts from the folder's
+    // own branch, so a base shown beside "do it" looked like it mattered there.
+    `<div class="nr-action"><button data-action="new" data-do="review" disabled>${esc(n.review)}</button><p class="mut" id="nr-review-note"></p>` +
     // Filled with the base the folder's work is counted against, once a folder is picked.
-    `<details><summary>${esc(n.advanced)}</summary>` +
-    `<label for="nr-base">${esc(n.baseLabel)}</label><input id="nr-base" autocomplete="off" placeholder="main"> ` +
-    `<label for="nr-workflow">${esc(n.workflowLabel)}</label><select id="nr-workflow">${workflows}</select></details></div>` +
+    `<div class="nr-opt"><label for="nr-base">${esc(n.baseLabel)}</label><input id="nr-base" autocomplete="off" placeholder="main"></div></div>` +
+    `<div class="nr-action"><button data-action="new" data-do="do" disabled>${esc(n.doIt)}</button><p class="mut" id="nr-do-note"></p>` +
+    `<div class="nr-opt"><label for="nr-workflow">${esc(n.workflowLabel)}</label><select id="nr-workflow">${workflows}</select></div></div></div>` +
     `<p class="mut">${esc(n.note)}</p><div class="msg"></div></div>`;
 }
 

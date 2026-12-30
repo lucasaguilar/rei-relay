@@ -89,9 +89,8 @@ const en = {
     review: "Review what's done",
     reviewNote: "Checks the {commits} commits and {uncommitted} uncommitted files new against {base}, against the request. Nothing of yours moves.",
     nothingNew: "Nothing new here against {base}: nothing to review.",
-    advanced: "options",
-    baseLabel: "compare against (to review)",
-    workflowLabel: "workflow (to do it)",
+    baseLabel: "compare against",
+    workflowLabel: "workflow",
     note: "The request is saved as the run's SOURCE.md; then Run, from its page.",
   },
   help: {
@@ -243,9 +242,8 @@ const es: typeof en = {
     review: "Revisar lo hecho",
     reviewNote: "Chequea los {commits} commits y {uncommitted} archivos sin commitear nuevos respecto de {base}, contra el pedido. No se mueve nada tuyo.",
     nothingNew: "No hay nada nuevo respecto de {base}: nada para revisar.",
-    advanced: "opciones",
-    baseLabel: "comparar contra (al revisar)",
-    workflowLabel: "workflow (al hacerlo)",
+    baseLabel: "comparar contra",
+    workflowLabel: "workflow",
     note: "El pedido queda como el SOURCE.md de la corrida; después, Correr, desde su página.",
   },
   help: {
