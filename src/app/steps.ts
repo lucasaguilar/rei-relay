@@ -54,7 +54,11 @@ function intake(ctx: Context, run: RunStore): StepResult {
   const key = meta.get("KEY") ?? "";
   const template = ctx.files.read(join(ctx.paths.home, "templates", "TASK.md")) ?? "";
   const prompt = writePrompt(ctx, run, "intake", [["KEY", key], ["TEMPLATE", template], ["SOURCE", text(run, "SOURCE.md")]]);
-  const failed = callAgent(ctx, run, "intake", "TASK.md", meta.get("REPO") ?? "", prompt);
+  // The run's own worktree doesn't exist yet: the folder it was started from comes closest, while
+  // it is still there.
+  const folder = meta.get("FOLDER") || meta.get("WORKING");
+  const where = folder && ctx.files.isDir(folder) ? folder : meta.get("REPO") ?? "";
+  const failed = callAgent(ctx, run, "intake", "TASK.md", where, prompt);
   if (failed) return failed;
   const problem = taskProblem(text(run, "TASK.md"));
   if (problem) return fail(problem);

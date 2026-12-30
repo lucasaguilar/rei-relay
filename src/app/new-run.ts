@@ -109,6 +109,9 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
     // HEAD means the folder's, not the repo's: the worktree step reads BASE in the repo.
     ["BASE", args.base === "HEAD" ? ctx.vcs.head(folder) : args.base || (args.working ? work.base : work.branch ?? ctx.vcs.head(folder))],
   ];
+  // Started from a worktree: the intake reads the request there, so the agents use the config of
+  // the folder you picked, not the main checkout's (another .rei/.env, another model).
+  if (folder !== repo) meta.push(["FOLDER", folder]);
   if (verify) meta.push(["VERIFY", verify]);
   // The project's rules as they were when the run started: a later edit to .rei-relay/config
   // should not change the checks halfway through.

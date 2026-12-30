@@ -15,6 +15,7 @@ cat >"$T/bin/rei" <<EOF
 #!/usr/bin/env bash
 prompt="\${@: -1}"
 echo "\$1" >>"$T/state/rei-subcommands"
+[[ "\$prompt" == "Turn the source"* ]] && pwd -P >"$T/state/intake-cwd"
 case "\$prompt" in
   "Implement the approved plan"*) date +%s%N >>a.txt; echo "rei implemented" ;;
   "Turn the source"*CANTREACH*) printf '\\033[33m⚠️  cannot reach lmstudio server\\033[0m\\n' >&2; exit 1 ;;
@@ -590,7 +591,15 @@ check "... and a repo's own folder keeps the name it was given" 'grep -qx "REPO=
 check "... leaving the folder's files, index, branch and HEAD as they were" \
   '[[ "$(git -C "$T/someones-wt" status --porcelain)" == "$STATUS_BEFORE" && "$(git -C "$T/someones-wt" rev-parse HEAD)" == "$HEAD_BEFORE" && "$(git -C "$T/someones-wt" branch --show-current)" == manual/a-txt ]]'
 check "... and the snapshot is kept, so git never collects it" 'git -C "$T/repo" rev-parse --verify -q refs/rei-relay/WORKING >/dev/null'
-for s in intake worktree; do "$RELAY" step WORKING "$s" >/dev/null 2>&1; done
+"$RELAY" step WORKING intake >/dev/null 2>&1
+check "... intake runs in the folder it was taken from, with that folder's agent config" \
+  '[[ "$(cat "$T/state/intake-cwd")" == "$(cd "$T/someones-wt" && pwd -P)" ]]'
+rm -f "$T/state/intake-cwd"
+"$RELAY" new WTDO --repo "$T/someones-wt" --text "a.txt exists" >/dev/null 2>&1
+"$RELAY" step WTDO intake >/dev/null 2>&1 || true
+check "a task started from a worktree runs its intake there, not in the repo's main folder" \
+  '[[ "$(cat "$T/state/intake-cwd")" == "$(cd "$T/someones-wt" && pwd -P)" ]]'
+"$RELAY" step WORKING worktree >/dev/null 2>&1
 expect_pass "--working: verify sees the new file" WORKING verify
 "$RELAY" step WORKING audit >/dev/null 2>&1 || true
 # a.txt is the branch's own commit: against the main branch it is a new file, edited since.
