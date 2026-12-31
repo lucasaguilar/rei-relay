@@ -46,3 +46,12 @@ describe("the box to work it with your agent", () => {
     expect(html).toContain(es.agent.prompt.failed(".hub/runs/K/", "verify.log"));
   });
 });
+
+// The box took half a screen at every wait and failure, read once and in the way after: folded,
+// with its title, it is one line until you open it (and stays open across reloads, by its id).
+describe("your agent's box", () => {
+  it("is folded, its title showing", () => {
+    const html = draw(["intake pass"], { "TASK.md": 1 }, DRAFT_TASK, { dir: "/wt", evidence: ".hub/runs/K/", viaHub: true, repo: "/repo" });
+    expect(html).toMatch(/<details class="agent-box" id="agent-box"><summary>Trabajarlo con tu agente<\/summary>/);
+  });
+});

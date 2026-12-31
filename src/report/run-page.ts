@@ -88,7 +88,7 @@ function why(run: v.RunSource, t: Text, links: Links): string {
 function help(run: v.RunSource, t: Text): string {
   const reason = v.waitingFor(run.snapshot);
   if (!reason) return "";
-  return `<details class="help" open><summary>${esc(t.help.title)}</summary><ul>` +
+  return `<details class="help" id="help" open><summary>${esc(t.help.title)}</summary><ul>` +
     t.help[reason].map((l) => `<li>${esc(l)}</li>`).join("") + `</ul></details>`;
 }
 
@@ -107,10 +107,11 @@ function agentBox(run: v.RunSource, t: Text): string {
   const ask = reason ? t.agent.prompt[reason](a.evidence) : t.agent.prompt.failed(a.evidence, log);
   const noHub = a.viaHub ? "" : `<p class="mut">${esc(t.agent.noHub)}</p>` +
     `<pre>cd ${esc(a.repo)}\nln -s ~/www/wt-bro .wt-bro\n.wt-bro/wt init</pre>`;
-  return `<div class="agent-box"><h3>${esc(t.agent.title)}</h3>` +
+  // Folded: read once, then in the way. Its id keeps it open across reloads once you open it.
+  return `<details class="agent-box" id="agent-box"><summary>${esc(t.agent.title)}</summary>` +
     `<p>${esc(t.agent.openIn)} <code>${esc(a.dir)}</code></p>` +
     `<p>${esc(t.agent.evidence)} <code>${esc(a.evidence)}</code></p>` +
-    `<p class="mut">${esc(t.agent.ask)}</p><pre class="prompt">${esc(ask)}</pre>${noHub}</div>`;
+    `<p class="mut">${esc(t.agent.ask)}</p><pre class="prompt">${esc(ask)}</pre>${noHub}</details>`;
 }
 
 function logList(run: v.RunSource, t: Text, links: Links): string {

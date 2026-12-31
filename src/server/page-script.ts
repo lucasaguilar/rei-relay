@@ -57,15 +57,17 @@ export const PAGE_JS = `(() => {
     if (kept && kept.first === first && panels.some((p) => p.dataset.tab === kept.tab)) showTab(kept.tab);
   } catch { /* nothing kept */ }
 
-  // What is unfolded stays unfolded: the page reloads every time the run changes.
-  const foldKey = "rei-relay-open:" + location.pathname;
-  const unfolded = new Set(JSON.parse(sessionStorage.getItem(foldKey) || "[]"));
-  for (const id of unfolded) { const d = document.getElementById(id); if (d && d.tagName === "DETAILS") d.open = true; }
+  // What you unfold or fold stays so: the page reloads every time the run changes. Both ways, as
+  // the help comes open and your agent's box folded.
+  const foldKey = "rei-relay-fold:" + location.pathname;
+  let folds = {};
+  try { folds = JSON.parse(sessionStorage.getItem(foldKey) || "{}"); } catch { /* nothing kept */ }
+  for (const [id, open] of Object.entries(folds)) { const d = document.getElementById(id); if (d && d.tagName === "DETAILS") d.open = open; }
   document.addEventListener("toggle", (e) => {
     const d = e.target;
     if (!d.id || d.tagName !== "DETAILS") return;
-    if (d.open) unfolded.add(d.id); else unfolded.delete(d.id);
-    sessionStorage.setItem(foldKey, JSON.stringify([...unfolded]));
+    folds[d.id] = d.open;
+    sessionStorage.setItem(foldKey, JSON.stringify(folds));
   }, true);
 
   // A link to a piece of evidence opens its tab and unfolds it: a closed <details> as a target
