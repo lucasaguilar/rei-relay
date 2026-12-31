@@ -156,8 +156,10 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
     whereLine(m("REPO"), run.where, t) +
-    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` + refusedLine(run, t) + why(run, t, links) + help(run, t) + agentBox(run, t) +
-    (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") + stageBar(run, t, c) +
+    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` +
+    (run.editedOutside?.length ? `<div class="state warn">${esc(t.editedOutside(run.editedOutside.join(", ")))}</div>` : "") + refusedLine(run, t) + why(run, t, links) + help(run, t) + agentBox(run, t) +
+    (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") +
+    stageBar(run, t, c) +
     `<div class="tiles">` +
     [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
       .map(([a, label]) => `<div class="tile"><b class="${v.actorCls(a)}">${fmtSecs(v.secondsBy(rs, a))}</b><span>${esc(label)}</span></div>`)

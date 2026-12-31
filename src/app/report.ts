@@ -11,7 +11,7 @@ import { text } from "../report/text.js";
 import type { RunSource } from "../report/view.js";
 import { Refusal, type Context } from "./context.js";
 import { holderOf } from "./run-lock.js";
-import { changedSinceChecked } from "./tree.js";
+import { changedSinceChecked, docsEditedOutside } from "./tree.js";
 
 // Read from git when the page is drawn, not rebuilt from a naming rule: a review works on a branch
 // it was given, and a worktree can be removed by hand.
@@ -41,6 +41,7 @@ function source(ctx: Context, dir: string): RunSource {
     dir, snapshot: run.snapshot(), read: (f) => run.read(f) ?? "", files: ctx.files.list(dir),
     logs: ctx.files.list(join(dir, "logs")).filter((n) => LOG_NAME.test(n)), busy: holderOf(ctx, run) !== undefined,
     unchecked: changedSinceChecked(ctx, run),
+    editedOutside: docsEditedOutside(run),
     where: whereOf(ctx, run.meta().get("WORKTREE")),
     agent: agentOf(ctx, dir, run.meta()),
   };

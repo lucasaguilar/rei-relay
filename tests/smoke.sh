@@ -129,7 +129,10 @@ for s in intake worktree analyze plan; do "$RELAY" step STALE "$s" >/dev/null; d
 approve STALE plan >/dev/null
 sleep 1
 echo "- [ ] AC2: also b.txt" >>"$T/runs/STALE/TASK.md"
-expect_refused "implement after TASK.md changed is refused" STALE implement
+# Refused, and the edit made by hand is recorded first: the only new line in the history.
+before="$(lines STALE)"
+check "implement after TASK.md changed is refused, with the edit by hand recorded" \
+  '! "$RELAY" step STALE implement >"$T/out" 2>&1 && grep -q "TASK.md changed after the plan was approved" "$T/out" && [[ "$(lines STALE)" == "$((before + 1))" ]] && tail -1 "$T/runs/STALE/steps.tsv" | grep -q "^[^	]*	edit-task	pass	0	by hand, outside rei-relay$"'
 
 echo "# export copies the record into the worktree, without private files"
 WT_HAPPY="$T/worktrees/HAPPY"
@@ -600,6 +603,18 @@ rm -f "$T/state/intake-cwd"
 check "a task started from a worktree runs its intake there, not in the repo's main folder" \
   '[[ "$(cat "$T/state/intake-cwd")" == "$(cd "$T/someones-wt" && pwd -P)" ]]'
 "$RELAY" step WORKING worktree >/dev/null 2>&1
+
+echo "# a TASK.md or PLAN.md changed outside rei-relay goes in the history, before the next step"
+"$RELAY" new SEEN --repo "$T/repo" --text "a.txt exists" --verify true >/dev/null 2>&1
+"$RELAY" step SEEN intake >/dev/null 2>&1
+echo "- answered by hand" >>"$T/runs/SEEN/TASK.md"
+"$RELAY" step SEEN worktree >/dev/null 2>&1
+check "an edit to TASK.md made outside rei-relay is recorded before the next step" \
+  'grep -q "edit-task	pass	0	by hand, outside rei-relay" "$T/runs/SEEN/steps.tsv"'
+"$RELAY" step SEEN analyze >/dev/null 2>&1
+check "... once" '[[ "$(grep -c "outside rei-relay" "$T/runs/SEEN/steps.tsv")" == 1 ]]'
+"$RELAY" step SEEN plan >/dev/null 2>&1; "$RELAY" step SEEN implement >/dev/null 2>&1 || true
+check "... and what rei-relay writes itself is not taken for one" '! grep -q "edit-plan" "$T/runs/SEEN/steps.tsv"'
 expect_pass "--working: verify sees the new file" WORKING verify
 "$RELAY" step WORKING audit >/dev/null 2>&1 || true
 # a.txt is the branch's own commit: against the main branch it is a new file, edited since.

@@ -10,7 +10,7 @@ import { Refusal, setting, type Context } from "./context.js";
 import { busyMessage } from "../domain/run-lock.js";
 import { holderOf, withRunLock } from "./run-lock.js";
 import { findRun } from "./run-step.js";
-import { textHash } from "./tree.js";
+import { noticeOutsideEdits, recordDocsSeen, textHash } from "./tree.js";
 
 export { textHash } from "./tree.js";
 
@@ -45,7 +45,10 @@ export function saveFromPage(ctx: Context, key: string, file: string, text: stri
     if (textHash(run.read(file) ?? "") !== hash) {
       throw new Refusal(`${file} changed since this page showed it: reload, and edit the new one`);
     }
+    // An outside edit the page didn't show, if any, goes in the history before this one.
+    noticeOutsideEdits(ctx, run);
     run.write(file, text.endsWith("\n") ? text : `${text}\n`);
+    recordDocsSeen(run);
     // In the history, so a TASK.md or PLAN.md that a person changed says so.
     const what = file.replace(/\.md$/, "").toLowerCase();
     run.appendStep({ at: ctx.clock.nowIso(), step: `edit-${what}`, result: "pass", seconds: 0, detail: "by hand, in a paired browser" });

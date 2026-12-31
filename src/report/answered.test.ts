@@ -47,3 +47,12 @@ describe("an analysis whose questions were answered in TASK.md", () => {
     expect(panel).toContain(es.controls.editFile("TASK.md"));
   });
 });
+
+// Seen by serve before any step records it: said on the page, so the person knows it counts.
+describe("a document changed outside rei-relay, not recorded yet", () => {
+  it("is said on the page, with when it will be recorded", () => {
+    const html = runPage({ dir: "/hub/p/runs/K", snapshot: answered, read: () => "", files: [], editedOutside: ["TASK.md"] }, es, links)
+      .replace(/&#39;/g, "'");
+    expect(html).toContain(es.editedOutside("TASK.md"));
+  });
+});

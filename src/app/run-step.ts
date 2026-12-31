@@ -11,7 +11,7 @@ import { Refusal, setting, type Context } from "./context.js";
 import { withRunLock } from "./run-lock.js";
 import { AGENT_LIMIT, limitProblem, VERIFY_LIMIT } from "../domain/limits.js";
 import { putBackAside } from "./new-tests.js";
-import { noticeOutsideChange } from "./tree.js";
+import { noticeOutsideChange, noticeOutsideEdits, recordDocsSeen } from "./tree.js";
 import { STEPS } from "./steps.js";
 
 export function findRun(ctx: Context, key: string): string {
@@ -39,6 +39,7 @@ function stepHeld(ctx: Context, run: RunStore, step: string): boolean {
   putBackAside(ctx, run);
   // Before the gate, so that code edited by hand since the last check voids it now.
   if (step !== "implement" && step !== "fix") noticeOutsideChange(ctx, run);
+  noticeOutsideEdits(ctx, run);
   const why = refusal(step, run.snapshot(), { allowSelfAudit: setting(ctx, "RELAY_ALLOW_SELF_AUDIT") === "1" });
   if (why) throw refused(run, step, why);
   const start = ctx.clock.nowMs();
@@ -53,6 +54,10 @@ function stepHeld(ctx: Context, run: RunStore, step: string): boolean {
   const seconds = Math.floor((ctx.clock.nowMs() - start) / 1000);
   // steps.tsv is the run's history: the report and every gate read only this file.
   run.appendStep({ at: ctx.clock.nowIso(), step, result, seconds, detail });
+  // intake writes TASK.md and plan PLAN.md: theirs to write. Any other step's agent that changed one
+  // reached past its job (the run's folder is linked into the worktree): said, not taken in silently.
+  if (step === "intake" || step === "plan") recordDocsSeen(run);
+  else noticeOutsideEdits(ctx, run, `changed while ${step} ran, not by rei-relay`);
   ctx.output.out(`rei-relay: ${step} -> ${result} (${seconds}s)${detail ? ` - ${detail}` : ""}`);
   return result === "pass";
 }
@@ -105,6 +110,7 @@ function untilStop(ctx: Context, key: string, dir: string, from?: string): RunEx
     // Each lap, before deciding: a run that looks done may hold code nobody checked.
     putBackAside(ctx, ctx.openRun(dir));
     noticeOutsideChange(ctx, ctx.openRun(dir));
+    noticeOutsideEdits(ctx, ctx.openRun(dir));
     const next = nextStep(ctx.openRun(dir).snapshot());
     if (next.kind === "wait") [outcome, message, code] = ["waiting", `waiting for you: ${next.message}`, 2];
     else if (next.kind === "done") [outcome, message, code] = ["done", `done: ${next.message}`, 0];

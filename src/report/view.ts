@@ -26,6 +26,8 @@ export interface RunSource {
   readonly where?: { readonly worktree?: string; readonly branch?: string; readonly gone?: boolean };
   /** The worktree's code differs from what the last check saw, and no step of the run changed it. */
   readonly unchecked?: boolean;
+  /** TASK.md or PLAN.md changed outside rei-relay, not in the history yet: the next step records it. */
+  readonly editedOutside?: readonly string[];
 }
 
 export interface Row extends StepRecord {

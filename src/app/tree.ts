@@ -6,6 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { ignoredOf } from "../domain/agents.js";
+import { editedOutside, seenText } from "../domain/docs-seen.js";
 import { CODE_CHANGES } from "../domain/history.js";
 import type { RunStore } from "../ports/index.js";
 import type { Context } from "./context.js";
@@ -52,4 +53,30 @@ export function noticeOutsideChange(ctx: Context, run: RunStore): boolean {
 export function recordChecked(ctx: Context, run: RunStore): void {
   const t = treeNow(ctx, run);
   if (t) run.appendMeta("CHECKED_TREE", t);
+}
+
+const readOf = (run: RunStore) => (f: string): string | undefined => run.read(f);
+
+/** TASK.md and PLAN.md as rei-relay leaves them, after it wrote or saved one: the next outside change shows. */
+export function recordDocsSeen(run: RunStore): void {
+  run.write("docs-seen", seenText(readOf(run), textHash));
+}
+
+/** The documents changed outside rei-relay and not recorded yet: what a page shows before a step records it. */
+export const docsEditedOutside = (run: RunStore): string[] => editedOutside(run.read("docs-seen"), readOf(run), textHash);
+
+/**
+ * Records TASK.md or PLAN.md changed outside rei-relay, by hand or by an agent, as the page's own
+ * edits are recorded: the history then says the contract changed and who changed it. Called under
+ * the run's lock, before a step, an approval or a save, so only one process writes the history.
+ */
+export function noticeOutsideEdits(ctx: Context, run: RunStore, how = "by hand, outside rei-relay"): void {
+  // A run from before docs-seen existed: what is there now is the start, nothing to compare with.
+  if (run.read("docs-seen") === undefined) return recordDocsSeen(run);
+  const edited = docsEditedOutside(run);
+  for (const file of edited) {
+    const what = file.replace(/\.md$/, "").toLowerCase();
+    run.appendStep({ at: ctx.clock.nowIso(), step: `edit-${what}`, result: "pass", seconds: 0, detail: how });
+  }
+  if (edited.length > 0) recordDocsSeen(run);
 }

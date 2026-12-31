@@ -5,6 +5,7 @@ import { parseSteps } from "../domain/run-files.js";
 import type { RunStore } from "../ports/index.js";
 import { Refusal, type Context } from "./context.js";
 import { findRun } from "./run-step.js";
+import { noticeOutsideEdits } from "./tree.js";
 
 /** The file a gate approves, with what checks it before anyone is asked. */
 export function gateFile(run: RunStore, gate: string): string {
@@ -16,6 +17,8 @@ export function gateFile(run: RunStore, gate: string): string {
 
 /** Records a person's approval. Only after they proved they're one: at a terminal, or a paired page. */
 export function recordApproval(ctx: Context, run: RunStore, gate: string, how: string): void {
+  // What you approve is the text as it is now: an outside edit to it is said first.
+  noticeOutsideEdits(ctx, run);
   run.write(`approved/${gate}`, `${ctx.clock.nowIso()}\n`);
   run.appendStep({ at: ctx.clock.nowIso(), step: `approve-${gate}`, result: "pass", seconds: 0, detail: how });
 }
