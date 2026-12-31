@@ -245,7 +245,7 @@ function tabs(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c?:
     change: changed ? `<span class="tab-mark">${changed}</span>` : "", history: failing ? `<span class="tab-mark bad">${failing}</span>` : "",
   };
   const body: Record<Tab, string> = {
-    summary: tiles(rs, t) + criteriaTable(run, t) + scopeTable(run, t),
+    summary: tiles(rs, t) + criteriaTable(run, t) + scopeTable(run, t, c),
     docs: evidence(run, t, "docs", open, c) || `<p class="mut">${esc(t.tabs.empty)}</p>`,
     change: evidence(run, t, "change", open, c) || `<p class="mut">${esc(t.tabs.empty)}</p>`,
     history: stepsTable(rs, t) + logList(run, t, links),

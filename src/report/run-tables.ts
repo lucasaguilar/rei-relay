@@ -2,7 +2,8 @@
 // and the run in four numbers. Shown in the page's tabs; split from run-page.ts to keep it short.
 
 import { inlineMarkdown, esc } from "./markdown.js";
-import { fmtSecs, pill, resultCls } from "./page.js";
+import { acceptedOutside, outsideReasons } from "../domain/scope-decisions.js";
+import { fmtSecs, pill, resultCls, type Controls } from "./page.js";
 import type { Text } from "./text.js";
 import * as v from "./view.js";
 
@@ -34,17 +35,34 @@ export function criteriaTable(run: v.RunSource, t: Text): string {
   return `${out}</table><p class="mut">${t.criteriaNote}</p>`;
 }
 
-// The plan's files against what changed.
-export function scopeTable(run: v.RunSource, t: Text): string {
+// A file outside the plan, waiting for you: accept it with a reason, or revert it to the base.
+function decide(c: Controls, file: string, t: Text): string {
+  return `<div class="controls scope-decide" data-key="${esc(c.key)}" data-file="${esc(file)}">` +
+    `<input class="why" autocomplete="off" placeholder="${esc(t.scopeDecide.why)}"> ` +
+    `<button data-action="accept-scope">${esc(t.scopeDecide.accept)}</button>` +
+    `<button data-action="revert" class="secondary">${esc(t.scopeDecide.revert)}</button><div class="msg"></div></div>`;
+}
+
+// The plan's files against what changed. Outside the plan: what the implementer said, what you
+// decided, or the buttons to decide.
+export function scopeTable(run: v.RunSource, t: Text, c?: Controls): string {
+  const said = outsideReasons(run.read("FIX.md") + "\n" + run.read("IMPLEMENT.md"));
+  const accepted = acceptedOutside(run.snapshot.steps);
   const planned = v.planFiles(run.read("PLAN.md"));
   const changed = run.read("changed-files.txt").split("\n").filter(Boolean);
   const all = [...new Set([...planned, ...changed])].sort();
   let out = `<h2 id="scope">${t.scope}</h2><table><tr><th>${t.file}</th><th>${t.inPlan}</th><th>${t.changed}</th></tr>`;
   for (const f of all) {
     const p = planned.includes(f);
-    const c = changed.includes(f);
-    out += `<tr class="scope-row"><td><code>${esc(f)}</code></td><td>${p ? t.yes : pill("bad", t.no)}</td>` +
-      `<td>${c ? t.yes : p ? pill("warn", t.notChanged) : ""}</td></tr>`;
+    const ch = changed.includes(f);
+    const ok = accepted.get(f);
+    const why = said.get(f);
+    const outside = p ? t.yes
+      : ok !== undefined ? `${pill("ok", t.scopeDecide.accepted)}<div class="mut where">${esc(ok)}</div>`
+      : pill("bad", t.no) + (why ? `<div class="mut where">${esc(t.scopeDecide.said)} ${esc(why)}</div>` : "") +
+        (c?.scope?.includes(f) ? decide(c, f, t) : "");
+    out += `<tr class="scope-row"><td><code>${esc(f)}</code></td><td>${outside}</td>` +
+      `<td>${ch ? t.yes : p ? pill("warn", t.notChanged) : ""}</td></tr>`;
   }
   if (!all.length) out += `<tr class="scope-row"><td colspan="3" class="mut">${t.noScope}</td></tr>`;
   return `${out}</table>`;

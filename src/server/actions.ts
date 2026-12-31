@@ -4,6 +4,7 @@
 
 import { approveFromPage, saveFromPage, startRun } from "../app/actions.js";
 import { folderFromPage, newRunFromPage } from "../app/new-from-page.js";
+import { acceptOutside, revertOutside } from "../app/scope-actions.js";
 import { Refusal, type Context } from "../app/context.js";
 import type { FolderWindow } from "../adapters/folder-window.js";
 import { sessionCookie, type Pairing } from "./pairing.js";
@@ -85,7 +86,7 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     }
   }
 
-  const m = /^\/run\/([^/]+)\/(approve|run|save)$/.exec(path);
+  const m = /^\/run\/([^/]+)\/(approve|run|save|accept-scope|revert)$/.exec(path);
   if (!m) return json(404, "not found");
   let key: string;
   try {
@@ -97,6 +98,10 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     if (m[2] === "save") {
       return json(200, saveFromPage(ctx, key, field(body, "file"), field(body, "text"), field(body, "hash")));
     }
+    if (m[2] === "accept-scope") {
+      return json(200, acceptOutside(ctx, key, field(body, "file"), field(body, "reason"), "by hand, in a paired browser"));
+    }
+    if (m[2] === "revert") return json(200, revertOutside(ctx, key, field(body, "file"), "by hand, in a paired browser"));
     if (m[2] === "approve") {
       return json(200, approveFromPage(ctx, key, field(body, "gate"), field(body, "key"), field(body, "hash")));
     }

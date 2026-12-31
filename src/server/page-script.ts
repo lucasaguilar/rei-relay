@@ -207,6 +207,12 @@ export const PAGE_JS = `(() => {
       const gate = button.dataset.gate;
       // Typed in the page: a browser inside another app may never show its own dialogs.
       result = await send(path + "/approve", { gate, key: val("approve-key").trim(), hash: button.dataset.hash });
+    } else if (button.dataset.action === "accept-scope") {
+      result = await send(path + "/accept-scope", { file: box.dataset.file, reason: box.querySelector("input.why").value });
+      if (result[0]) { box.querySelector("input.why").value = ""; location.reload(); return; }
+    } else if (button.dataset.action === "revert") {
+      result = await send(path + "/revert", { file: box.dataset.file });
+      if (result[0]) { location.reload(); return; }
     } else if (button.dataset.action === "redo") {
       result = await send(path + "/run", { from: button.dataset.step });
     } else {

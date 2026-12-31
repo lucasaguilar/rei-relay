@@ -79,7 +79,8 @@ pre.diff .da{color:var(--ok)}pre.diff .dd{color:var(--err)}pre.diff .dh{color:va
 button.busy{cursor:progress;opacity:.75}button.busy::after{content:"";display:inline-block;width:10px;height:10px;margin-left:8px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .running{display:flex;gap:10px;align-items:center;margin:10px 0;padding:10px 14px;border:1px solid var(--cyan);border-radius:var(--radius);color:var(--cyan);font-weight:600}
-.agent-box{margin:10px 0;padding:12px 16px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--panel)}.agent-box summary{cursor:pointer;font:600 14px var(--sans)}.agent-box p{margin:6px 0}
+.agent-box{margin:10px 0;padding:12px 16px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--panel)}.scope-decide{border:0;padding:0;margin:6px 0 0;background:none}.scope-decide input{width:min(320px,100%);margin:0 6px 0 0}.scope-decide button{margin:0 6px 0 0}
+.agent-box summary{cursor:pointer;font:600 14px var(--sans)}.agent-box p{margin:6px 0}
 .agent-box pre.prompt{white-space:pre-wrap;user-select:all;cursor:text}
 .spin{flex:none;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 .controls button{font:600 14px var(--sans);color:var(--bg);background:var(--accent);border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
@@ -128,6 +129,8 @@ export interface Controls {
   readonly approve?: { readonly gate: string; readonly hash: string };
   /** The steps you may run again now, and go on from: 'rei-relay run --from'. */
   readonly redo?: readonly string[];
+  /** The files the last scope found outside the plan, waiting for you to accept or revert each. */
+  readonly scope?: readonly string[];
 }
 
 /** The index's form for a new run, for a paired browser; undefined on a static report. */

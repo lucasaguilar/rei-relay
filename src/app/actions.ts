@@ -10,6 +10,7 @@ import { Refusal, setting, type Context } from "./context.js";
 import { busyMessage } from "../domain/run-lock.js";
 import { holderOf, withRunLock } from "./run-lock.js";
 import { findRun } from "./run-step.js";
+import { toDecide } from "./scope-actions.js";
 import { noticeOutsideEdits, recordDocsSeen, textHash } from "./tree.js";
 
 export { textHash } from "./tree.js";
@@ -65,9 +66,10 @@ export function controlsFor(ctx: Context, key: string, paired: boolean, startedH
   const run = ctx.openRun(findRun(ctx, key));
   const editable = editableFiles(ctx, key).map((file) => ({ file, hash: textHash(run.read(file) ?? "") }));
   const redo = redoable(run.snapshot(), gateOptions(ctx));
-  if (!o) return { key, paired, running, editable, redo };
-  if (o.kind === "run") return { key, paired, running, canRun: true, editable, redo };
-  return { key, paired, running, editable, redo, approve: { gate: o.gate, hash: textHash(run.read(gateFile(run, o.gate)) ?? "") } };
+  const scope = toDecide(run);
+  if (!o) return { key, paired, running, editable, redo, scope };
+  if (o.kind === "run") return { key, paired, running, canRun: true, editable, redo, scope };
+  return { key, paired, running, editable, redo, scope, approve: { gate: o.gate, hash: textHash(run.read(gateFile(run, o.gate)) ?? "") } };
 }
 
 /** An approval from a paired page. <typed> is what the person typed; <hash>, the file they saw. */

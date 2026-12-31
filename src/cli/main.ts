@@ -3,6 +3,7 @@
 // from what an agent says about itself. This file only reads the command line.
 
 import { approve, exportRun, status } from "../app/commands.js";
+import { decideAtTerminal } from "../app/scope-actions.js";
 import { report } from "../app/report.js";
 import { Refusal, type Context } from "../app/context.js";
 import { runDemo } from "../app/demo.js";
@@ -23,6 +24,8 @@ const USAGE = `Usage:
                                --from: that step again first (an agent that was denied a command), then on
                                exit 0 done, 2 waiting for you, 1 a step failed
   rei-relay approve <KEY> <gate>   task | plan   (at a terminal: you type the run's key)
+  rei-relay accept-scope <KEY> <file> <why>   a file outside the plan, let in with your reason
+  rei-relay revert <KEY> <file>    a file outside the plan, put back as the base has it
   rei-relay status [<KEY>]
   rei-relay export <KEY>           copy the run's record into the worktree, to commit with the PR
   rei-relay report [<KEY>] [--lang en|es]   an HTML page for the run, or an index of every run
@@ -92,6 +95,12 @@ export function main(argv: string[], ctx: Context = compose()): number {
       }
       case "approve":
         approve(ctx, args[0] ?? "", args[1] ?? "");
+        return 0;
+      case "accept-scope":
+        decideAtTerminal(ctx, "accept", args[0] ?? "", args[1] ?? "", args.slice(2).join(" "));
+        return 0;
+      case "revert":
+        decideAtTerminal(ctx, "revert", args[0] ?? "", args[1] ?? "");
         return 0;
       case "status":
         status(ctx, args[0]);

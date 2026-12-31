@@ -177,6 +177,22 @@ printf '## Files\n- `a.txt`\n' >"$T/runs/NOREI/PLAN.md"
 "$RELAY" step NOREI scope >/dev/null 2>&1 || true
 check "... so a .rei/ file there is part of the change, like any other" 'tail -1 "$T/runs/NOREI/steps.tsv" | grep -q "outside the plan: .rei/state.json"'
 
+echo "# a file outside the plan: accepted with a reason, or reverted to the base, by a person"
+check "accepting a file outside the plan needs a person at a terminal" \
+  '! "$RELAY" accept-scope NOREI .rei/state.json "an agent says so" </dev/null >"$T/out" 2>&1 && grep -q "person at a terminal" "$T/out"'
+check "... and only a file that is outside the plan" \
+  '! script -q /dev/null "$RELAY" accept-scope NOREI a.txt "in the plan already" >"$T/out" 2>&1; grep -q "not outside the plan" "$T/out"'
+script -q /dev/null "$RELAY" accept-scope NOREI .rei/state.json "REI keeps its state there" >/dev/null 2>&1
+check "... recorded in the history with the reason" 'tail -1 "$T/runs/NOREI/steps.tsv" | grep -q "accept-scope	pass	0	.rei/state.json: REI keeps its state there"'
+"$RELAY" step NOREI scope >/dev/null 2>&1 || true
+check "... and scope passes, saying it was accepted" 'tail -1 "$T/runs/NOREI/steps.tsv" | grep -q "scope	pass.*1 accepted outside it"'
+echo tidy >"$W/b.txt"
+"$RELAY" step NOREI scope >/dev/null 2>&1 || true
+script -q /dev/null "$RELAY" revert NOREI b.txt >/dev/null 2>&1
+check "reverting a file outside the plan puts it as the base has it, and keeps the change's copy" \
+  '[[ ! -e "$W/b.txt" ]] && grep -rqx tidy "$T/runs/NOREI/reverted"'
+check "... recorded as a change to the code, so the checks run again" 'tail -1 "$T/runs/NOREI/steps.tsv" | grep -q "	change	pass	0	b.txt reverted to the base"'
+
 echo "# a run is busy while one of its steps runs: nothing else may move it"
 start_run BUSY
 sleep 30 & HOLDER=$!

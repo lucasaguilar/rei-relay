@@ -2,6 +2,7 @@
 // passes or fails on files and exit codes, never on what an agent says about itself.
 
 import { lockfiles } from "../domain/lockfiles.js";
+import { acceptedOutside } from "../domain/scope-decisions.js";
 import { join } from "node:path";
 import { agentOf, agentsOfRun, ignoredOf, modeOf } from "../domain/agents.js";
 import {
@@ -180,8 +181,12 @@ function scope(ctx: Context, run: RunStore): StepResult {
   run.write("changed-files.txt", changed.map((f) => `${f}\n`).join(""));
   recordChecked(ctx, run);
   if (changed.length === 0) return fail("nothing changed");
-  const extra = outsidePlan(changed, planFiles(text(run, "PLAN.md")));
-  return extra.length === 0 ? pass(`${changed.length} files, all in the plan`) : fail(`outside the plan: ${extra.join(" ")}`);
+  // A file a person accepted outside the plan counts as planned: they said why, in the history.
+  const accepted = acceptedOutside(run.snapshot().steps);
+  const outside = outsidePlan(changed, planFiles(text(run, "PLAN.md")));
+  const extra = outside.filter((f) => !accepted.has(f));
+  if (extra.length > 0) return fail(`outside the plan: ${extra.join(" ")}`);
+  return pass(outside.length ? `${changed.length} files, ${outside.length} accepted outside it` : `${changed.length} files, all in the plan`);
 }
 
 function audit(ctx: Context, run: RunStore): StepResult {
@@ -198,7 +203,10 @@ function audit(ctx: Context, run: RunStore): StepResult {
   if (run.exists("FIX.md")) claims += `\nAfter the fix round:\n${text(run, "FIX.md")}`;
   if (claims.length === 0) claims = "None: the change was written outside rei-relay.\n";
   run.write("claims.md", claims);
-  const planText = run.exists("PLAN.md") ? text(run, "PLAN.md") : "No plan: this change was written outside rei-relay. Judge it against the task alone.";
+  const accepted = [...acceptedOutside(run.snapshot().steps)];
+  // The auditor judges these files too, knowing a person let them in and why.
+  const planText = (run.exists("PLAN.md") ? text(run, "PLAN.md") : "No plan: this change was written outside rei-relay. Judge it against the task alone.") +
+    (accepted.length ? `\n\nFiles changed outside the plan, accepted by the person (judge them too):\n${accepted.map(([f, why]) => `- ${f}: ${why}`).join("\n")}\n` : "");
   const prompt = writePrompt(ctx, run, "audit", [
     ["TASK", text(run, "TASK.md")], ["PLAN", planText], ["VERIFY", text(run, "verify-summary.txt")],
     // Told, not shown: the template has one place for the change, and this is part of it.
