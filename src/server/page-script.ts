@@ -24,16 +24,37 @@ export const PAGE_JS = `(() => {
   document.body.classList.add("js");
   const stageKey = "rei-relay-stage:" + location.pathname;
   let openStage = "";
-  const showStage = (name) => {
+  // It slides in under the stage clicked, with a caret pointing at it, so the person sees which
+  // click opened it. Not when the page reloads by itself: the panel would jump at every change.
+  const caret = () => {
+    const panel = document.querySelector(".stage-panel.open"), card = document.querySelector(".stage.sel");
+    if (!panel || !card) return;
+    const c = card.getBoundingClientRect(), p = panel.getBoundingClientRect();
+    panel.style.setProperty("--caret", Math.max(12, c.left + c.width / 2 - p.left - 6) + "px");
+  };
+  addEventListener("resize", caret);
+  const showStage = (name, animate = true) => {
     openStage = name;
-    for (const p of document.querySelectorAll(".stage-panel")) p.classList.toggle("open", p.id === "stage-" + name);
+    for (const p of document.querySelectorAll(".stage-panel")) {
+      const on = p.id === "stage-" + name;
+      p.classList.toggle("still", !animate);
+      if (on) { p.classList.remove("closing"); p.classList.add("open"); continue; }
+      if (!p.classList.contains("open")) continue;
+      // Closing slides out, unless another panel takes its place: then it just goes.
+      if (!animate || name) { p.classList.remove("open", "closing"); continue; }
+      p.classList.add("closing");
+      const done = () => { if (p.classList.contains("closing")) p.classList.remove("open", "closing"); };
+      p.addEventListener("animationend", done, { once: true });
+      setTimeout(done, 250); // no animation runs with reduced motion: no animationend either
+    }
     for (const a of document.querySelectorAll(".stage a")) a.parentElement.classList.toggle("sel", a.getAttribute("href") === "#stage-" + name);
+    caret();
     if (name) sessionStorage.setItem(stageKey, name); else sessionStorage.removeItem(stageKey);
   };
   if (location.hash.startsWith("#stage-")) {
     showStage(location.hash.slice(7));
     history.replaceState(null, "", location.pathname + location.search);
-  } else showStage(sessionStorage.getItem(stageKey) || "");
+  } else showStage(sessionStorage.getItem(stageKey) || "", false);
   document.addEventListener("click", (e) => {
     const link = e.target.closest('.stage a[href^="#stage-"], .stage-panel a.close');
     if (!link) return;
