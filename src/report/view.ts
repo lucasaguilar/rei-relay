@@ -156,3 +156,10 @@ export function planFiles(plan: string): string[] {
   const sec = plan.split(/^## /m).find((s) => s.startsWith("Files"));
   return sec ? [...new Set([...sec.matchAll(/`([^`]+)`/g)].map((m) => (m[1] ?? "").replace(/^\.\//, "")))] : [];
 }
+
+/** The tab a run's page opens on: the document a gate waits on you for, the change once it's
+ *  done, else the summary. */
+export function firstTab(s: RunSnapshot): "summary" | "docs" | "change" {
+  if (waitingFor(s) || answeredAnalysis(s)) return "docs";
+  return nextStep(s).kind === "done" ? "change" : "summary";
+}

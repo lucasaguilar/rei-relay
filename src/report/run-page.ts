@@ -11,9 +11,8 @@ import type { Text } from "./text.js";
 import { stages, type Stage } from "./stages.js";
 import { answeredAnalysis } from "../domain/next-step.js";
 import { redoable, redoRefusal } from "../domain/redo.js";
+import { criteriaTable, scopeTable, stepsTable, tiles } from "./run-tables.js";
 import * as v from "./view.js";
-
-const hhmm = (at: string): string => at.slice(11, 16);
 
 const STATE_MARK: Record<string, string> = {
   done: "✓", failed: "✗", running: "●", waiting: "✋", next: "→", stale: "↻", pending: "·", skipped: "–",
@@ -159,59 +158,11 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c
     moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` +
     (run.editedOutside?.length ? `<div class="state warn">${esc(t.editedOutside(run.editedOutside.join(", ")))}</div>` : "") + refusedLine(run, t) + why(run, t, links) + help(run, t) + agentBox(run, t) +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") +
-    stageBar(run, t, c) +
-    `<div class="tiles">` +
-    [...v.agentsIn(rs).map((a) => [a, v.actorLabel(a)] as const), ["relay", t.checks] as const]
-      .map(([a, label]) => `<div class="tile"><b class="${v.actorCls(a)}">${fmtSecs(v.secondsBy(rs, a))}</b><span>${esc(label)}</span></div>`)
-      .join("") +
-    `<div class="tile"><b class="a-you">${v.approvals(rs)}</b><span>${t.yourApprovals}</span></div>` +
-    `<div class="tile"><b>${v.notPassedNow(rs)}</b><span>${t.notPassedNow}</span></div></div>`;
+    stageBar(run, t, c);
 }
 
-// What the task asked, what the auditor found, and what the implementer claims, side by side.
-function criteriaTable(run: v.RunSource, t: Text): string {
-  const audit = v.auditRows(run.read("AUDIT.md"));
-  const crit = v.criteria(run.read("TASK.md"));
-  let out = `<h2>${t.criteria}</h2><table><tr><th>AC</th><th>${t.criterion}</th><th>${t.auditor}</th><th>${t.implementerSays}</th></tr>`;
-  for (const c of crit) {
-    const a = audit[c.n] ?? { met: "", where: "" };
-    const [cls, label] = v.verdict(a.met, t);
-    out += `<tr><td><b>AC${esc(c.n)}</b></td><td>${inlineMarkdown(c.text)}</td>` +
-      `<td>${pill(cls, label)}${a.where ? `<div class="mut where">${inlineMarkdown(a.where)}</div>` : ""}</td>` +
-      `<td class="mut">${inlineMarkdown(v.claimFor(run.read("IMPLEMENT.md"), c.n)) || "—"}</td></tr>`;
-  }
-  if (!crit.length) out += `<tr><td colspan="4" class="mut">${t.noCriteria}</td></tr>`;
-  return `${out}</table><p class="mut">${t.criteriaNote}</p>`;
-}
 
-// The plan's files against what changed.
-function scopeTable(run: v.RunSource, t: Text): string {
-  const planned = v.planFiles(run.read("PLAN.md"));
-  const changed = run.read("changed-files.txt").split("\n").filter(Boolean);
-  const all = [...new Set([...planned, ...changed])].sort();
-  let out = `<h2 id="scope">${t.scope}</h2><table><tr><th>${t.file}</th><th>${t.inPlan}</th><th>${t.changed}</th></tr>`;
-  for (const f of all) {
-    const p = planned.includes(f);
-    const c = changed.includes(f);
-    out += `<tr class="scope-row"><td><code>${esc(f)}</code></td><td>${p ? t.yes : pill("bad", t.no)}</td>` +
-      `<td>${c ? t.yes : p ? pill("warn", t.notChanged) : ""}</td></tr>`;
-  }
-  if (!all.length) out += `<tr class="scope-row"><td colspan="3" class="mut">${t.noScope}</td></tr>`;
-  return `${out}</table>`;
-}
 
-function stepsTable(rs: readonly v.Row[], t: Text): string {
-  let out = `<h2>${t.steps}</h2><table><tr><th>${t.when}</th><th>${t.step}</th><th>${t.who}</th>` +
-    `<th>${t.result}</th><th>${t.time}</th><th>${t.detail}</th></tr>`;
-  for (const r of rs) {
-    const old = r.supersededBy;
-    out += `<tr${old ? ' class="superseded"' : ""}><td class="mut">${esc(r.at.replace("T", " ").replace("Z", ""))}</td>` +
-      `<td>${esc(r.step)}</td><td><span class="actor ${v.actorCls(r.actor)}">${esc(r.actor)}</span></td>` +
-      `<td class="res">${pill(resultCls(r.result), r.result)}</td><td>${fmtSecs(r.seconds)}</td>` +
-      `<td class="mut">${esc(old ? t.superseded(hhmm(old.at)) : r.detail)}</td></tr>`;
-  }
-  return `${out}</table>`;
-}
 
 const GATE_FILE: Record<string, string> = { task: "TASK.md", plan: "PLAN.md" };
 
@@ -248,17 +199,20 @@ function editor(c: Controls | undefined, file: string | undefined, content: stri
     `<div class="msg"></div></div>`;
 }
 
-function evidence(run: v.RunSource, t: Text, open?: string, c?: Controls): string {
+// The documents go in their tab, the change (the diff, and what verify said of it) in another.
+function evidence(run: v.RunSource, t: Text, kind: "docs" | "change", open?: string, c?: Controls): string {
   const log = run.read("verify.log");
   const verify = (run.read("verify-summary.txt") || (log ? log.split("\n").slice(-25).join("\n") : "")).replace(LOG_COLOUR, "");
   const extraAudits = run.files.filter((f) => /^AUDIT-.+\.md$/.test(f));
-  const items: [string, string | undefined, string?][] = [
-    [t.ev.task, "TASK.md"], [t.ev.source, "SOURCE.md"], [t.ev.analysis, "ANALYSIS.md"], [t.ev.plan, "PLAN.md"],
-    [t.ev.implement, "IMPLEMENT.md"], [t.ev.fix, "FIX.md"], [t.ev.verify, undefined, verify], [t.ev.audit, "AUDIT.md"],
-    ...extraAudits.map((f): [string, string] => [t.ev.earlierAudit(f), f]),
-    [t.ev.notes, "NOTES.md"], [t.ev.diff, "change.diff"],
-  ];
-  let out = `<h2>${t.evidence}</h2>`;
+  const items: [string, string | undefined, string?][] = kind === "change"
+    ? [[t.ev.diff, "change.diff"], [t.ev.verify, undefined, verify]]
+    : [
+      [t.ev.task, "TASK.md"], [t.ev.source, "SOURCE.md"], [t.ev.analysis, "ANALYSIS.md"], [t.ev.plan, "PLAN.md"],
+      [t.ev.implement, "IMPLEMENT.md"], [t.ev.fix, "FIX.md"], [t.ev.audit, "AUDIT.md"],
+      ...extraAudits.map((f): [string, string] => [t.ev.earlierAudit(f), f]),
+      [t.ev.notes, "NOTES.md"],
+    ];
+  let out = "";
   for (const [label, file, given] of items) {
     const content = given ?? (file ? run.read(file) : "");
     if (!content.trim()) continue;
@@ -273,11 +227,38 @@ function evidence(run: v.RunSource, t: Text, open?: string, c?: Controls): strin
   return out;
 }
 
+const TABS = ["summary", "docs", "change", "history"] as const;
+type Tab = (typeof TABS)[number];
+
+// What is looked up, in tabs under what to do now: the page ran ten screens down. Without the
+// script (a report.html opened from disk) every tab shows, one under the other, as before.
+function tabs(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c?: Controls): string {
+  const open = c?.approve ? GATE_FILE[c.approve.gate] : undefined;
+  const first = v.firstTab(run.snapshot);
+  const changed = run.read("changed-files.txt").split("\n").filter(Boolean).length;
+  const editing = (c?.editable ?? []).some((e) => e.file !== "NOTES.md");
+  const failing = v.notPassedNow(rs);
+  // A mark when a tab holds something to look at: a document that is yours now, the change, a failure.
+  const mark: Record<Tab, string> = {
+    summary: "", docs: editing || open ? `<span class="tab-mark warn">●</span>` : "",
+    change: changed ? `<span class="tab-mark">${changed}</span>` : "", history: failing ? `<span class="tab-mark bad">${failing}</span>` : "",
+  };
+  const body: Record<Tab, string> = {
+    summary: tiles(rs, t) + criteriaTable(run, t) + scopeTable(run, t),
+    docs: evidence(run, t, "docs", open, c) || `<p class="mut">${esc(t.tabs.empty)}</p>`,
+    change: evidence(run, t, "change", open, c) || `<p class="mut">${esc(t.tabs.empty)}</p>`,
+    history: stepsTable(rs, t) + logList(run, t, links),
+  };
+  return `<nav class="tabs" role="tablist">` +
+    TABS.map((id) => `<a class="tab${id === first ? " sel" : ""}" href="#tab-${id}" data-tab="${id}" role="tab">${esc(t.tabs[id])}${mark[id]}</a>`).join("") +
+    `</nav>` +
+    TABS.map((id) => `<section class="tab-panel${id === first ? " on" : ""}" id="tab-${id}" data-tab="${id}" data-first="${first}" role="tabpanel">` +
+      `<h2 class="tab-title">${esc(t.tabs[id])}</h2>${body[id]}</section>`).join("");
+}
+
 export function runPage(run: v.RunSource, t: Text, links: Links, c?: Controls): string {
   const rs = v.rows(run.snapshot);
-  // The file waiting for your approval is open, so you read it where you approve it.
-  const open = c?.approve ? GATE_FILE[c.approve.gate] : undefined;
-  const body = header(run, rs, t, links, c) + (c ? controls(c, t) : "") + criteriaTable(run, t) + scopeTable(run, t) +
-    stepsTable(rs, t) + evidence(run, t, open, c) + logList(run, t, links) + `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
+  const body = header(run, rs, t, links, c) + (c ? controls(c, t) : "") + tabs(run, rs, t, links, c) +
+    `<p class="mut">${links.live ? t.footerLive : t.footer}</p>`;
   return page(t, `${run.snapshot.meta.get("KEY") ?? "run"} · rei-relay`, body);
 }

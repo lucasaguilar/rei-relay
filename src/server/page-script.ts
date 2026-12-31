@@ -42,13 +42,52 @@ export const PAGE_JS = `(() => {
     showStage(name === openStage ? "" : name);
   });
 
-  // A link to a piece of evidence opens it: a closed <details> as a target shows only its title.
-  const openTarget = () => {
-    const el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (el && el.tagName === "DETAILS") el.open = true;
+  // The tabs under the state. The one picked stays across the reloads that follow the run, until
+  // the run moves to where the page would open on another (a plan to approve, a run done).
+  const tabKey = "rei-relay-tab:" + location.pathname;
+  const panels = [...document.querySelectorAll(".tab-panel")];
+  const first = panels[0] ? panels[0].dataset.first : "";
+  const showTab = (id) => {
+    for (const p of panels) p.classList.toggle("on", p.dataset.tab === id);
+    for (const a of document.querySelectorAll(".tabs a")) a.classList.toggle("sel", a.dataset.tab === id);
+    sessionStorage.setItem(tabKey, JSON.stringify({ tab: id, first }));
   };
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(tabKey) || "null");
+    if (kept && kept.first === first && panels.some((p) => p.dataset.tab === kept.tab)) showTab(kept.tab);
+  } catch { /* nothing kept */ }
+
+  // What is unfolded stays unfolded: the page reloads every time the run changes.
+  const foldKey = "rei-relay-open:" + location.pathname;
+  const unfolded = new Set(JSON.parse(sessionStorage.getItem(foldKey) || "[]"));
+  for (const id of unfolded) { const d = document.getElementById(id); if (d && d.tagName === "DETAILS") d.open = true; }
+  document.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!d.id || d.tagName !== "DETAILS") return;
+    if (d.open) unfolded.add(d.id); else unfolded.delete(d.id);
+    sessionStorage.setItem(foldKey, JSON.stringify([...unfolded]));
+  }, true);
+
+  // A link to a piece of evidence opens its tab and unfolds it: a closed <details> as a target
+  // shows only its title, and one in a hidden tab shows nothing at all.
+  const reveal = (id) => {
+    const el = id && document.getElementById(id);
+    if (!el) return false;
+    const panel = el.closest(".tab-panel");
+    if (panel) showTab(panel.dataset.tab);
+    if (el.tagName === "DETAILS") el.open = true;
+    el.scrollIntoView({ block: "start" });
+    return true;
+  };
+  const openTarget = () => { if (location.hash.length > 1) reveal(decodeURIComponent(location.hash.slice(1))); };
   addEventListener("hashchange", openTarget);
   openTarget();
+  document.addEventListener("click", (e) => {
+    const tab = e.target.closest(".tabs a");
+    if (tab) { e.preventDefault(); showTab(tab.dataset.tab); return; }
+    const link = e.target.closest('.stage-panel a[href^="#"]:not(.close)');
+    if (link && reveal(decodeURIComponent(link.getAttribute("href").slice(1)))) e.preventDefault();
+  });
 
   async function post(url, body) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
