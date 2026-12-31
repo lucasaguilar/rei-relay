@@ -3,7 +3,7 @@
 // and 'rei-relay run' can never disagree about what the run waits for.
 
 import { AGENT_STEPS, agentOf } from "../domain/agents.js";
-import { nextStep } from "../domain/next-step.js";
+import { answeredAnalysis, nextStep } from "../domain/next-step.js";
 import type { StepRecord } from "../domain/run-files.js";
 import type { RunSnapshot } from "../domain/snapshot.js";
 import { inWorkflow } from "../domain/workflow.js";
@@ -80,6 +80,8 @@ export function stateOf(s: RunSnapshot, t: Text): [string, string] {
     case "step": {
       // A step that runs next because it failed is the news, not the command to rerun it.
       const last = [...s.steps].reverse().find((r) => r.step === next.step);
+      // Answered in TASK.md: the blocked analysis is behind you, running it again is what's next.
+      if (next.step === "analyze" && answeredAnalysis(s)) return ["warn", t.state.answered(`rei-relay run ${s.key}`)];
       if (last && last.result !== "pass") return ["bad", t.state.failed(`${last.step} ${last.result}`, last.detail)];
       return ["warn", t.state.next(next.step, `rei-relay run ${s.key}`)];
     }

@@ -2,7 +2,7 @@
 // rules as the command line: a button offers only what nextStep says is next, and an approval
 // still needs the run key typed by a person, on the very file they had in view.
 
-import { nextStep } from "../domain/next-step.js";
+import { editableDocs, nextStep } from "../domain/next-step.js";
 import { redoable, redoRefusal } from "../domain/redo.js";
 import type { Controls } from "../report/page.js";
 import { gateFile, recordApproval } from "./commands.js";
@@ -32,9 +32,7 @@ const MAX_DOC_CHARS = 200_000;
  * wrote: AUDIT.md, IMPLEMENT.md, verify.log, steps.tsv are evidence, and evidence isn't edited.
  */
 export function editableFiles(ctx: Context, key: string): string[] {
-  const next = nextStep(ctx.openRun(findRun(ctx, key)).snapshot());
-  const gate = next.kind === "wait" ? (next.reason === "plan" ? "PLAN.md" : "TASK.md") : undefined;
-  return gate ? [gate, "NOTES.md"] : ["NOTES.md"];
+  return editableDocs(ctx.openRun(findRun(ctx, key)).snapshot());
 }
 
 /** Saves a document edited in a paired page, if it is <file> as the page showed it. */

@@ -9,6 +9,7 @@ import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
 import { fmtSecs, page, pairingBox, pill, resultCls, type Controls, type Links } from "./page.js";
 import type { Text } from "./text.js";
 import { stages, type Stage } from "./stages.js";
+import { answeredAnalysis } from "../domain/next-step.js";
 import { redoable, redoRefusal } from "../domain/redo.js";
 import * as v from "./view.js";
 
@@ -56,7 +57,9 @@ function stagePanel(run: v.RunSource, t: Text, s: Stage, label: string, who: str
     `<p><b>${esc(label)}</b> · ${esc(who)} · ${esc(t.stages.state[s.state] ?? s.state)}${s.detail ? `: ${esc(s.detail)}` : ""}</p>` +
     (ev ? `<p><a href="#${esc(ev)}">${esc(t.stages.evidence)}</a></p>` : "") +
     (again ? `<p class="mut">${esc(t.stages.redoNote)}</p><pre class="cmd">rei-relay run ${esc(key)} --from ${esc(s.name)}</pre>${button}` : "") +
-    (why ? `<p class="mut">${esc(why)}</p>` : "") + `</div>`;
+    (why ? `<p class="mut">${esc(why)}</p>` : "") +
+    // A blocked analysis is answered in TASK.md: edited right here, where the questions are.
+    (s.name === "analyze" && (s.state === "failed" || s.state === "waiting") ? editor(c, "TASK.md", run.read("TASK.md"), t, t.controls.editFile("TASK.md")) : "") + `</div>`;
 }
 
 // Where the run works, in full: which repo, which folder to open, which branch to commit on.
@@ -95,7 +98,8 @@ function help(run: v.RunSource, t: Text): string {
 function agentBox(run: v.RunSource, t: Text): string {
   const a = run.agent;
   if (!a) return "";
-  const reason = v.waitingFor(run.snapshot);
+  // Answered once, the questions may still need your agent's help: the same prompt as before.
+  const reason = v.waitingFor(run.snapshot) ?? (answeredAnalysis(run.snapshot) ? "answer" : undefined);
   // Scope finding nothing changed has no log: what the implementer wrote says why.
   const lastStep = run.snapshot.steps.at(-1)?.step;
   const log = failedLog(run.snapshot) ?? (lastStep === "scope" || lastStep === "implement" ? "IMPLEMENT.md" : undefined);
@@ -231,12 +235,12 @@ function controls(c: Controls, t: Text): string {
 
 // Edit and save, for the documents you may change now: the text as it is, in a hidden box the
 // page's script shows. Escaped like everything else: a textarea shows a tag, it doesn't run it.
-function editor(c: Controls | undefined, file: string | undefined, content: string, t: Text): string {
+function editor(c: Controls | undefined, file: string | undefined, content: string, t: Text, label = t.controls.edit): string {
   const e = c?.editable?.find((x) => x.file === file);
   if (!e || !c) return "";
   return `<div class="controls editor" data-key="${esc(c.key)}" data-file="${esc(e.file)}" data-hash="${esc(e.hash)}">` +
     `<textarea class="raw" hidden>${esc(content)}</textarea>` +
-    `<button data-action="edit">${esc(t.controls.edit)}</button>` +
+    `<button data-action="edit">${esc(label)}</button>` +
     `<button data-action="save" hidden>${esc(t.controls.save)}</button>` +
     `<button data-action="cancel" class="secondary" hidden>${esc(t.controls.cancel)}</button>` +
     `<div class="msg"></div></div>`;

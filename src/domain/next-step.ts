@@ -31,7 +31,7 @@ export function nextStep(s: RunSnapshot): Next {
     // A TASK.md edited after the analysis is a new task: for a blocked analysis, it's the answer.
     if (analyzed === "pass" && newer(s, "TASK.md", "ANALYSIS.md")) return step("analyze");
     if (analyzed === "blocked") {
-      if (newer(s, "TASK.md", "ANALYSIS.md")) return step("analyze");
+      if (answeredAnalysis(s)) return step("analyze");
       return { kind: "wait", reason: "answer", message: `answer the questions in ANALYSIS.md in TASK.md, then: rei-relay run ${key}` };
     }
     if (analyzed !== "pass") return step("analyze");
@@ -62,4 +62,21 @@ export function nextStep(s: RunSnapshot): Next {
   }
   // No verdict (the auditor crashed, timed out, or wrote none): it judged nothing, so it runs again.
   return step("audit");
+}
+
+/** The analysis asked questions and TASK.md changed after it: the answers are in, analyze runs again. */
+export function answeredAnalysis(s: RunSnapshot): boolean {
+  return lastResult(s.steps, "analyze") === "blocked" && newer(s, "TASK.md", "ANALYSIS.md");
+}
+
+/**
+ * What a person may edit now: the document a gate waits on them for, and their notes. TASK.md stays
+ * theirs while the analysis is blocked, answered or not: a first answer is often not the last one,
+ * and the next analyze reads whatever TASK.md says then.
+ */
+export function editableDocs(s: RunSnapshot): string[] {
+  const next = nextStep(s);
+  const gate = next.kind === "wait" ? (next.reason === "plan" ? "PLAN.md" : "TASK.md")
+    : lastResult(s.steps, "analyze") === "blocked" ? "TASK.md" : undefined;
+  return gate ? [gate, "NOTES.md"] : ["NOTES.md"];
 }
