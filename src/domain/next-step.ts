@@ -46,6 +46,9 @@ export function nextStep(s: RunSnapshot): Next {
   if (inWorkflow(meta, "scope") && !passedSince(steps, "scope", CODE_CHANGES)) return step("scope");
 
   const checks = [...CODE_CHANGES, "verify", "scope"];
+  // A review has no plan: its contract is TASK.md alone. Edited after the audit, often because the
+  // task left out part of the work, it is a new contract, and the audit judges the same code again.
+  if (!inWorkflow(meta, "plan") && ranSince(steps, "audit", checks) && newer(s, "TASK.md", "AUDIT.md")) return step("audit");
   if (passedSince(steps, "audit", checks)) {
     return {
       kind: "done",
@@ -60,7 +63,7 @@ export function nextStep(s: RunSnapshot): Next {
     if (inWorkflow(meta, "fix") && lastResult(steps, "fix") === undefined) return step("fix");
     // A review of a folder is fixed where the work is, then taken again into this same run.
     const folder = meta.get("WORKING");
-    if (folder) return { kind: "stop", message: `the audit asked for changes: fix them in ${folder}, then: rei-relay retake ${key}` };
+    if (folder) return { kind: "stop", message: `the audit asked for changes: fix them in ${folder}, then: rei-relay retake ${key}; or, if the task left out part of the work, edit TASK.md and the audit judges again` };
     return { kind: "stop", message: "the audit asked for changes: review AUDIT.md yourself" };
   }
   // No verdict (the auditor crashed, timed out, or wrote none): it judged nothing, so it runs again.
@@ -75,11 +78,13 @@ export function answeredAnalysis(s: RunSnapshot): boolean {
 /**
  * What a person may edit now: the document a gate waits on them for, and their notes. TASK.md stays
  * theirs while the analysis is blocked, answered or not: a first answer is often not the last one,
- * and the next analyze reads whatever TASK.md says then.
+ * and the next analyze reads whatever TASK.md says then. And on a review the audit stopped.
  */
 export function editableDocs(s: RunSnapshot): string[] {
   const next = nextStep(s);
   const gate = next.kind === "wait" ? (next.reason === "plan" ? "PLAN.md" : "TASK.md")
-    : lastResult(s.steps, "analyze") === "blocked" ? "TASK.md" : undefined;
+    : lastResult(s.steps, "analyze") === "blocked" ? "TASK.md"
+    // A stopped review: the audit's findings are often the task's gaps, fixed in TASK.md itself.
+    : next.kind === "stop" && !inWorkflow(s.meta, "plan") ? "TASK.md" : undefined;
   return gate ? [gate, "NOTES.md"] : ["NOTES.md"];
 }

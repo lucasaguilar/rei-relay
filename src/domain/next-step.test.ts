@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DRAFT_TASK, QUICK, READY_TASK, REVIEW, run } from "./__fixtures__/run.js";
-import { nextStep } from "./next-step.js";
+import { editableDocs, nextStep } from "./next-step.js";
 
 const WT = { WORKTREE: "/wt" };
 const stepOf = (n: ReturnType<typeof nextStep>) => (n.kind === "step" ? n.step : n.kind);
@@ -143,7 +143,26 @@ describe("nextStep: from the approval to the end", () => {
   it("in a review of a folder, says where to fix what the audit asked for, and how to check it again", () => {
     const meta = { ...WT, STEPS: REVIEW, WORKING: "/w/TURN" };
     const n = nextStep(run({ meta, task: READY_TASK, audit: "VERDICT: changes", history: ["intake pass", "worktree pass", "verify pass", "audit fail"] }));
-    expect(n).toEqual({ kind: "stop", message: "the audit asked for changes: fix them in /w/TURN, then: rei-relay retake K" });
+    expect(n).toEqual({ kind: "stop", message: "the audit asked for changes: fix them in /w/TURN, then: rei-relay retake K; or, if the task left out part of the work, edit TASK.md and the audit judges again" });
+  });
+
+  it("in review, a TASK.md edited after the audit is a new contract: the audit judges again", () => {
+    const meta = { ...WT, STEPS: REVIEW, WORKING: "/w/TURN" };
+    const history = ["intake pass", "worktree pass", "verify pass", "audit fail"];
+    const edited = run({ meta, task: READY_TASK, audit: "VERDICT: changes", history, files: { "AUDIT.md": 1, "TASK.md": 2 } });
+    expect(stepOf(nextStep(edited))).toBe("audit");
+    const passed = run({ meta, task: READY_TASK, audit: "VERDICT: pass", history: [...history.slice(0, 3), "audit pass"], files: { "AUDIT.md": 1, "TASK.md": 2 } });
+    expect(stepOf(nextStep(passed))).toBe("audit");
+    const before = run({ meta, task: READY_TASK, audit: "VERDICT: changes", history, files: { "TASK.md": 1, "AUDIT.md": 2 } });
+    expect(nextStep(before).kind).toBe("stop");
+  });
+
+  it("in review, TASK.md stays yours to edit once the audit stopped it", () => {
+    const meta = { ...WT, STEPS: REVIEW, WORKING: "/w/TURN" };
+    const stopped = run({ meta, task: READY_TASK, audit: "VERDICT: changes", history: ["intake pass", "worktree pass", "verify pass", "audit fail"], files: { "TASK.md": 1, "AUDIT.md": 2 } });
+    expect(editableDocs(stopped)).toContain("TASK.md");
+    // With a plan, a new task means a new plan: that is a new run's business, not an edit here.
+    expect(editableDocs(planned(["implement pass", "verify pass", "scope pass", "audit fail"], { audit: "VERDICT: changes" }))).not.toContain("TASK.md");
   });
 
   it("in review, checks the folder again from verify once it is taken again", () => {
