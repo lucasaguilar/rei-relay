@@ -91,7 +91,7 @@ export interface Agents {
    * Sets a new worktree up for <agent> (REI needs its config there), and returns the worktree's
    * folders that are the agent's own, not the change: scope and the diff leave them out.
    */
-  prepareWorktree(agent: string, repo: string, worktree: string): string[];
+  prepareWorktree(agent: string, configFrom: string, worktree: string): string[];
 }
 
 export interface Shell {

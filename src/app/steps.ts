@@ -96,7 +96,11 @@ function worktree(ctx: Context, run: RunStore): StepResult {
     if (!ctx.vcs.addWorktree(repo, ["-b", `feat/${key}`, wt, base], log)) throw new Refusal("could not create the worktree, see logs/worktree.out");
   }
   // Each agent sets the worktree up for itself, and says which of its folders aren't the change.
-  const ignored = [...new Set(agentsOfRun(meta).flatMap((agent) => ctx.agents.prepareWorktree(agent, repo, wt)))];
+  // The agents' config comes from the folder the run was started from, as intake's did: the main
+  // checkout may name another model, one the backend no longer serves.
+  const folder = meta.get("FOLDER") || meta.get("WORKING");
+  const configFrom = folder && ctx.files.isDir(folder) ? folder : repo;
+  const ignored = [...new Set(agentsOfRun(meta).flatMap((agent) => ctx.agents.prepareWorktree(agent, configFrom, wt)))];
   linkNodeModules(ctx, repo, wt);
   run.appendMeta("IGNORE", ignored.join(" "));
   run.appendMeta("WORKTREE", wt);

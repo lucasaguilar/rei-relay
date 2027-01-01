@@ -65,13 +65,13 @@ export class CliAgents implements Agents {
     };
   }
 
-  prepareWorktree(agent: string, repo: string, worktree: string): string[] {
+  prepareWorktree(agent: string, configFrom: string, worktree: string): string[] {
     if (agent !== "rei") return [];
     // .rei/ is git-ignored, so a new worktree has no REI config and every rei call in it fails with
-    // "no configuration found". Copy the main checkout's, without REI_WORKSPACE_PATH: that line
-    // points at the main checkout, and REI must work on the worktree. REI also keeps its state in
+    // "no configuration found". Copy <configFrom>'s (the folder the run started from), without
+    // REI_WORKSPACE_PATH: that line points at that folder, and REI must work on the worktree. REI also keeps its state in
     // .rei/ while it works: the folder is REI's, never part of the change.
-    const from = join(repo, ".rei", ".env");
+    const from = join(configFrom, ".rei", ".env");
     const to = join(worktree, ".rei", ".env");
     if (existsSync(from) && !existsSync(to)) {
       const env = readFileSync(from, "utf8").split("\n").filter((l) => !l.startsWith("REI_WORKSPACE_PATH="));
