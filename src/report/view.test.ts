@@ -74,6 +74,12 @@ describe("auditRows", () => {
     expect(met(audit)).toEqual({ 1: "ok", 2: "bad", 3: "warn", 4: "ok" });
   });
 
+  // A run in Spanish asks auditors to keep yes/partly/no, but one may translate them anyway.
+  it("reads the marks in Spanish too", () => {
+    const audit = "AC1: sí, main.ts:72\nAC2: no, falta\nAC3: parcialmente, solo src\n- **AC4 (no cumple):** nada\n- **AC5 (cumple):** ok\nAC6: parcial, x";
+    expect(met(audit)).toEqual({ 1: "ok", 2: "bad", 3: "warn", 4: "bad", 5: "ok", 6: "warn" });
+  });
+
   it("keeps what the auditor said as the evidence", () => {
     expect(auditRows("- **AC1 (met):** prints it, see main.ts:72")[1]?.where).toBe("prints it, see main.ts:72");
   });

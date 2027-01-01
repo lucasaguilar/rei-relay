@@ -4,6 +4,7 @@
 import { join, resolve } from "node:path";
 import { AGENT_STEPS, resolveAgents, upper } from "../domain/agents.js";
 import { expandPath, parseConfig, PROJECT_KEYS } from "../domain/config.js";
+import { RUN_LANGS, runLang } from "../domain/language.js";
 import { keyProblem } from "../domain/run-index.js";
 import { checkWorkflow, DEFAULT_WORKFLOW } from "../domain/workflow.js";
 import { Refusal, setting, type Context } from "./context.js";
@@ -22,6 +23,8 @@ export interface NewRunArgs {
   /** Review the folder's work: its commits the main branch doesn't have, and what isn't committed.
    *  --repo is the folder, which may be a worktree; --base HEAD keeps only what isn't committed. */
   readonly working?: string;
+  /** The language of the documents its agents write: en or es; else RELAY_LANG, else en. */
+  readonly lang?: string;
 }
 
 /** A size limit for the task, not the model's window: a big diff is audited worse. */
@@ -58,6 +61,8 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   const existing = ctx.index.lookup(key);
   if (existing) throw new Refusal(`new: a run named ${key} already exists: ${existing}`);
 
+  const lang = runLang(args.lang, ctx.settings.get("RELAY_LANG"));
+  if (!lang) throw new Refusal(`new: --lang is ${RUN_LANGS.join(" or ")}, not ${args.lang || ctx.settings.get("RELAY_LANG")}`);
   const project = projectSettings(ctx, repo);
   const verify = args.verify || project.get("RELAY_VERIFY") || "";
 
@@ -116,7 +121,7 @@ export function newRun(ctx: Context, args: NewRunArgs): string {
   // The project's rules as they were when the run started: a later edit to .rei-relay/config
   // should not change the checks halfway through.
   meta.push(["DIFF_MAX_CHARS", project.get("RELAY_DIFF_MAX_CHARS") || DEFAULT_DIFF_MAX_CHARS]);
-  meta.push(["WORKFLOW", workflow], ["STEPS", steps]);
+  meta.push(["WORKFLOW", workflow], ["STEPS", steps], ["LANG", lang]);
   if (args.branch) meta.push(["BRANCH", args.branch]);
   if (snapshot) meta.push(["BRANCH", snapshot], ["WORKING", folder]);
   if (wf.values.get("ALLOW_SELF_AUDIT") === "1") meta.push(["SELF_AUDIT", "allowed"]);

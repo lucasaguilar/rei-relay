@@ -103,12 +103,14 @@ export const criteria = (task: string): { n: string; text: string }[] =>
 // How an auditor marks a criterion, put in the words verdict() reads: yes, no, partly. Only the
 // mark is changed; what follows it ("yes, on the implementer's report") stays, as it can matter.
 // Longest first, so "not met" is never read as "no", and a mark must end at a separator.
-const MARK = /^(✅|✔️?|❌|✗|⚠️?|not met|partly met|partially|partly|yes|no|met)(?=$|[\s,:;.—-])[\s,:;.—-]*/i;
+// A run in Spanish asks its auditor to keep yes/partly/no; a translated mark is read all the same.
+const MARK = /^(✅|✔️?|❌|✗|⚠️?|not met|partly met|partially|partly|yes|no cumple|parcialmente|parcial|cumple|sí|si|no|met)(?=$|[\s,:;.—-])[\s,:;.—-]*/i;
 function plainMark(raw: string): string {
   return raw.trim()
     .replace(/^(✅|✔️?|met\b)/i, "yes")
-    .replace(/^(❌|✗|not met\b)/i, "no")
-    .replace(/^(⚠️?|partially\b)/i, "partly");
+    .replace(/^(❌|✗|not met\b|no cumple(?=$|[^\p{L}]))/iu, "no")
+    .replace(/^(cumple|sí|si)(?=$|[^\p{L}])/iu, "yes")
+    .replace(/^(⚠️?|partially\b|parcialmente(?=$|[^\p{L}])|parcial(?=$|[^\p{L}]))/iu, "partly");
 }
 
 /**

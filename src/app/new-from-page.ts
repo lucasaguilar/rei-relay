@@ -82,6 +82,8 @@ export interface PageNewRun {
   readonly workflow: string;
   /** What a review compares with; empty for the folder's main branch. */
   readonly base: string;
+  /** The page's language, serve's --lang: the run's documents are written in it too. */
+  readonly lang?: string;
 }
 
 /** Creates the run, or a Refusal saying why not. Returns its key. */
@@ -93,8 +95,9 @@ export function newRunFromPage(ctx: Context, form: PageNewRun): string {
   if (!folderWork(ctx, folder)) throw new Refusal(`'${folder}' is not under git: rei-relay needs git to see what changed`);
   const key = form.key.trim();
   if (!key) throw new Refusal("name the run: the ticket's key (PROJ-123) or a few letters of your own");
-  if (form.action === "review") newRun(ctx, { key, repo: folder, text, working: "1", ...(form.base.trim() ? { base: form.base.trim() } : {}) });
-  else if (form.action === "do") newRun(ctx, { key, repo: folder, text, ...(form.workflow ? { workflow: form.workflow } : {}) });
+  const lang = form.lang ? { lang: form.lang } : {};
+  if (form.action === "review") newRun(ctx, { key, repo: folder, text, working: "1", ...lang, ...(form.base.trim() ? { base: form.base.trim() } : {}) });
+  else if (form.action === "do") newRun(ctx, { key, repo: folder, text, ...lang, ...(form.workflow ? { workflow: form.workflow } : {}) });
   else throw new Refusal("pick what to do: do it, or review what is done");
   return key;
 }

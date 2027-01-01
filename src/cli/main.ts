@@ -16,7 +16,8 @@ import { compose } from "./compose.js";
 
 const USAGE = `Usage:
   rei-relay new <KEY> --repo <path> (--text "<task>" | --file <path>) [--base <ref>] [--verify "<cmd>"]
-                               [--workflow <name>] [--branch <branch> | --working]
+                               [--workflow <name>] [--branch <branch> | --working] [--lang en|es]
+                               --lang: the language its agents write the documents in (default en)
                                --working: review the folder's work, its commits and what isn't committed
                                (--repo may be a worktree; --base HEAD: only what isn't committed)
   rei-relay step <KEY> <step>      intake | worktree | analyze | plan | implement | verify | scope | audit | fix
@@ -40,7 +41,7 @@ A workflow drops steps from that order: quick has no analyze, review is intake, 
 
 const NEW_OPTIONS: Record<string, keyof NewRunArgs> = {
   "--repo": "repo", "--text": "text", "--file": "file", "--base": "base",
-  "--verify": "verify", "--workflow": "workflow", "--branch": "branch",
+  "--verify": "verify", "--workflow": "workflow", "--branch": "branch", "--lang": "lang",
 };
 
 function parseNew(args: string[]): NewRunArgs {

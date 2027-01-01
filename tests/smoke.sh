@@ -402,6 +402,13 @@ check "... and when the key typed is not the run's" '[[ ! -e "$T/runs/GATE/appro
 approve GATE plan >"$T/out"
 check "a person typing the key approves" '[[ -e "$T/runs/GATE/approved/plan" ]] && grep -q "approved" "$T/out"'
 check "... and the approval says it came from a terminal" 'grep -q "at a terminal" "$T/runs/GATE/steps.tsv"'
+# The run's language, picked when it starts, is the language of what its agents write.
+"$RELAY" new LANGES --repo "$T/repo" --text "add a.txt" --verify "test -f a.txt" --lang es >/dev/null
+"$RELAY" step LANGES intake >/dev/null 2>&1 || true
+check "a run started in Spanish records it, and asks its agents for Spanish" \
+  'grep -qx "LANG=es" "$T/runs/LANGES/meta" && grep -q "in Spanish" "$T/runs/LANGES/logs/intake.prompt"'
+check "... one started without a language is in English, and its prompts ask nothing more" \
+  'grep -qx "LANG=en" "$T/runs/GATE/meta" && ! grep -q "in Spanish" "$T/runs/GATE/logs/intake.prompt"'
 
 echo "# rei-relay run: steps until a gate, a failure or the end"
 code=0; "$RELAY" run AUTO >/dev/null 2>&1 || code=$?

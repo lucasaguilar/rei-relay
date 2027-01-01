@@ -3,6 +3,7 @@
 // values come, as the shell version did.
 
 import { join } from "node:path";
+import { languageNote } from "../domain/language.js";
 import { Refusal, type Context } from "./context.js";
 
 export function fill(template: string, values: ReadonlyArray<readonly [string, string]>): string {
@@ -21,6 +22,7 @@ export function writePrompt(
   const template = ctx.files.read(join(ctx.paths.home, "prompts", `${name}.md`));
   if (template === undefined) throw new Refusal(`prompts/${name}.md is missing from rei-relay`);
   const file = `logs/${name}.prompt`;
-  run.write(file, fill(template, values));
+  // Every agent of the run writes in its language: one place, so no prompt is left out.
+  run.write(file, fill(template, values) + languageNote(run.meta().get("LANG")));
   return run.path(file);
 }

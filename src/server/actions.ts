@@ -78,7 +78,7 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     try {
       const key = newRunFromPage(ctx, {
         key: field(body, "key"), text: field(body, "text"), folder: field(body, "folder"),
-        action: field(body, "action"), workflow: field(body, "workflow"), base: field(body, "base"),
+        action: field(body, "action"), workflow: field(body, "workflow"), base: field(body, "base"), lang: state.lang,
       });
       return json(200, key);
     } catch (e) {
