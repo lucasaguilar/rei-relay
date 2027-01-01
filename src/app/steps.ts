@@ -75,7 +75,7 @@ function worktree(ctx: Context, run: RunStore): StepResult {
   const base = meta.get("BASE") ?? "";
   const branch = meta.get("BRANCH");
   const log = run.path("logs/worktree.out");
-  const plain = () => join(expandPath(setting(ctx, "RELAY_WORKTREES_DIR", DEFAULT_WORKTREES_DIR), repo, ctx.paths.userHome), key);
+  const plain = () => freeFolder(ctx, join(expandPath(setting(ctx, "RELAY_WORKTREES_DIR", DEFAULT_WORKTREES_DIR), repo, ctx.paths.userHome), key));
   let wt: string;
   if (branch) {
     // The branch is someone's work, often open in their own worktree, where git won't check it out
@@ -103,6 +103,19 @@ function worktree(ctx: Context, run: RunStore): StepResult {
   // The audit diffs against this commit, so later moves of the base branch don't leak into it.
   run.appendMeta("BASE_SHA", branch ? ctx.vcs.mergeBase(repo, base, branch) : ctx.vcs.head(wt));
   return pass(wt);
+}
+
+/**
+ * The run's copy goes next to the person's worktrees, named after the run. A review is often named
+ * after the very worktree it reviews, whose folder is then taken: git refuses it, and it must never
+ * be written into. The copy takes the next free name instead.
+ */
+function freeFolder(ctx: Context, path: string): string {
+  if (!ctx.files.exists(path)) return path;
+  for (let n = 1; ; n++) {
+    const other = `${path}-relay${n > 1 ? `-${n}` : ""}`;
+    if (!ctx.files.exists(other)) return other;
+  }
 }
 
 /**
