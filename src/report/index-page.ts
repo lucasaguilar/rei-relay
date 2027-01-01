@@ -27,13 +27,19 @@ function newRunBox(f: NewRunForm, t: Text): string {
     (f.choose ? "" : `<button class="secondary" data-action="browse">${esc(n.browse)}</button>`) +
     `<div id="nr-browser" hidden></div><p id="nr-found" class="mut">${esc(n.pickFolder)}</p></div>` +
     `<div class="nr-step"><b>${esc(n.step3)}</b>` +
-    // Each option sits under the one action that reads it: a task always starts from the folder's
-    // own branch, so a base shown beside "do it" looked like it mattered there.
-    `<div class="nr-action"><button data-action="new" data-do="review" disabled>${esc(n.review)}</button><p class="mut" id="nr-review-note"></p>` +
+    // Two jobs, not two steps: side by side, each card says what it is for, then its one option
+    // (a task always starts from the folder's own branch, so the base belongs to review alone).
+    `<div class="nr-choices">` +
+    `<div class="nr-choice review"><h3>${esc(n.reviewTitle)}</h3><p class="what">${esc(n.reviewWhat)}</p>` +
+    `<p class="mut" id="nr-review-note"></p>` +
     // Filled with the base the folder's work is counted against, once a folder is picked.
-    `<div class="nr-opt"><label for="nr-base">${esc(n.baseLabel)}</label><input id="nr-base" autocomplete="off" placeholder="main"></div></div>` +
-    `<div class="nr-action"><button data-action="new" data-do="do" disabled>${esc(n.doIt)}</button><p class="mut" id="nr-do-note"></p>` +
-    `<div class="nr-opt"><label for="nr-workflow">${esc(n.workflowLabel)}</label><select id="nr-workflow">${workflows}</select></div></div></div>` +
+    `<div class="nr-opt"><label for="nr-base">${esc(n.baseLabel)}</label><input id="nr-base" autocomplete="off" placeholder="main"></div>` +
+    `<button data-action="new" data-do="review" disabled>${esc(n.review)}</button></div>` +
+    `<div class="nr-choice do"><h3>${esc(n.doTitle)}</h3><p class="what">${esc(n.doWhat)}</p>` +
+    `<p class="mut" id="nr-do-note"></p>` +
+    `<div class="nr-opt"><label for="nr-workflow">${esc(n.workflowLabel)}</label><select id="nr-workflow">${workflows}</select></div>` +
+    `<button data-action="new" data-do="do" disabled>${esc(n.doIt)}</button></div>` +
+    `</div></div>` +
     `<p class="mut">${esc(n.note)}</p><div class="msg"></div></div>`;
 }
 
