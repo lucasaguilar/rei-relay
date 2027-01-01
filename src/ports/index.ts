@@ -48,6 +48,8 @@ export interface Vcs {
    *  nothing of the folder's moved. With <previous>, a take with the same files as it is <previous>
    *  itself, and <ref> stays where it was. */
   snapshot(dir: string, ref: string, previous?: string): string | undefined;
+  /** Whether <dir>'s files, untracked ones too, differ from <commit>'s; false when git can't tell. */
+  changedSince(dir: string, commit: string): boolean;
   /** Moves a worktree rei-relay made to <commit>, detached; the output goes to <log>. */
   checkoutDetached(worktree: string, commit: string, log: string): boolean;
   /** The branch the repo's work goes into (main), if git can tell. */

@@ -22,28 +22,49 @@ function whereOf(ctx: Context, worktree: string | undefined): RunSource["where"]
   return { worktree, branch: branch === "HEAD" ? undefined : branch };
 }
 import { findRun } from "./run-step.js";
+import { retakeFolder, retakeOffered } from "./retake.js";
+import type { RunStore } from "../ports/index.js";
 
-// Your agent works in the run's worktree once there is one, else in your own folder. It sees the
+/** Where your agent works: a review's own folder, where its fixes go (the run's copy is replaced
+ *  whole at every take); else the run's worktree once there is one; else the repo. */
+export function agentFolder(meta: ReadonlyMap<string, string>, isDir: (d: string) => boolean): string {
+  const working = meta.get("WORKING");
+  if (working && isDir(working)) return working;
+  const wt = meta.get("WORKTREE");
+  return wt && isDir(wt) ? wt : working || meta.get("REPO") || "";
+}
+
+// It sees the
 // evidence as .hub/runs/<run>/ when that folder's .hub link leads to this very run (wt-bro links it
 // into every checkout); else it is given the whole path.
 function agentOf(ctx: Context, dir: string, meta: ReadonlyMap<string, string>): RunSource["agent"] {
   const repo = meta.get("REPO") ?? "";
-  const wt = meta.get("WORKTREE");
-  const folder = wt && ctx.files.isDir(wt) ? wt : meta.get("WORKING") || repo;
+  const folder = agentFolder(meta, (d) => ctx.files.isDir(d));
   if (!folder) return undefined;
   const viaHub = ctx.files.read(join(folder, ".hub", "runs", basename(dir), "meta")) === ctx.files.read(join(dir, "meta"));
   return { dir: folder, repo, viaHub, evidence: viaHub ? `.hub/runs/${basename(dir)}/` : `${dir}/` };
 }
 
+// Once a check judged the take, a fix in the folder is news: until it is taken again, redoing a
+// check judges the old take. Not while a step runs: a retake may be moving the take.
+function folderChanged(ctx: Context, run: RunStore, busy: boolean): string | undefined {
+  const folder = retakeFolder(run);
+  const take = run.meta().get("BRANCH");
+  if (!folder || !take || busy || !retakeOffered(run.snapshot().steps) || !ctx.files.isDir(folder)) return undefined;
+  return ctx.vcs.changedSince(folder, take) ? folder : undefined;
+}
+
 function source(ctx: Context, dir: string): RunSource {
   const run = ctx.openRun(dir);
+  const busy = holderOf(ctx, run) !== undefined;
   return {
     dir, snapshot: run.snapshot(), read: (f) => run.read(f) ?? "", files: ctx.files.list(dir),
-    logs: ctx.files.list(join(dir, "logs")).filter((n) => LOG_NAME.test(n)), busy: holderOf(ctx, run) !== undefined,
+    logs: ctx.files.list(join(dir, "logs")).filter((n) => LOG_NAME.test(n)), busy,
     unchecked: changedSinceChecked(ctx, run),
     editedOutside: docsEditedOutside(run),
     where: whereOf(ctx, run.meta().get("WORKTREE")),
     agent: agentOf(ctx, dir, run.meta()),
+    folderChanged: folderChanged(ctx, run, busy),
   };
 }
 

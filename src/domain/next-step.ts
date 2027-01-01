@@ -13,7 +13,8 @@ export type WaitReason = "task" | "answer" | "plan";
 export type Next =
   | { readonly kind: "step"; readonly step: StepName }
   | { readonly kind: "wait"; readonly reason: WaitReason; readonly message: string }
-  | { readonly kind: "stop"; readonly message: string }
+  // <folder>: the review's own folder, where the audit's findings get fixed (the page words it).
+  | { readonly kind: "stop"; readonly message: string; readonly folder?: string }
   | { readonly kind: "done"; readonly message: string };
 
 const step = (s: StepName): Next => ({ kind: "step", step: s });
@@ -63,7 +64,7 @@ export function nextStep(s: RunSnapshot): Next {
     if (inWorkflow(meta, "fix") && lastResult(steps, "fix") === undefined) return step("fix");
     // A review of a folder is fixed where the work is, then taken again into this same run.
     const folder = meta.get("WORKING");
-    if (folder) return { kind: "stop", message: `the audit asked for changes: fix them in ${folder}, then: rei-relay retake ${key}; or, if the task left out part of the work, edit TASK.md and the audit judges again` };
+    if (folder) return { kind: "stop", folder, message: `the audit asked for changes: fix them in ${folder}, then: rei-relay retake ${key}; or, if the task left out part of the work, edit TASK.md and the audit judges again` };
     return { kind: "stop", message: "the audit asked for changes: review AUDIT.md yourself" };
   }
   // No verdict (the auditor crashed, timed out, or wrote none): it judged nothing, so it runs again.

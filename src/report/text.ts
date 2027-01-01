@@ -50,6 +50,7 @@ const en = {
     next: (step: string, cmd: string) => `Next step: ${step}. Run ${cmd}`,
     failed: (what: string, detail: string) => `${what}${detail ? `: ${detail}` : ""}`,
     stopped: (why: string) => `Stopped: ${why}`,
+    auditFixIn: (folder: string, cmd: string) => `the audit asked for changes. Fix them in ${folder}, then take it again (${cmd}). Or, if the task left out part of the work, edit TASK.md and the audit judges again.`,
   },
   controls: {
     pairNote: "Buttons are off in this browser until you pair it: type the code rei-relay serve printed at its terminal.",
@@ -129,6 +130,7 @@ const en = {
       task: (ev: string) => `Read ${ev}SOURCE.md and ${ev}TASK.md, and the code in this folder. Help me settle each open question in TASK.md: a criterion, Out of scope, or a fact for the description. Don't change any code.`,
       answer: (ev: string) => `Read ${ev}ANALYSIS.md and ${ev}TASK.md, and the code in this folder. Help me answer the analysis' questions; the answers go in ${ev}TASK.md. Don't change any code.`,
       plan: (ev: string) => `Read ${ev}TASK.md and ${ev}PLAN.md, and the code in this folder. Does the plan cover every criterion, and touch the right files? Don't change any code.`,
+      review: (ev: string) => `Read ${ev}TASK.md and ${ev}AUDIT.md, and the code in this folder. For each finding, tell me whether it is real, and whether it is fixed in the code or in TASK.md (the task left that work out). Don't change any code yet.`,
       failed: (ev: string, log?: string) => `Read ${ev}steps.tsv${log && log !== "steps.tsv" ? ` and ${ev}${log}` : ""}, and the code in this folder. Tell me why the step failed, whether it comes from this change or was there before, and what you would do. Don't change any code.`,
     },
   },
@@ -144,6 +146,7 @@ const en = {
   },
   tabs: { summary: "Summary", docs: "Documents", change: "Change", history: "History", empty: "Nothing here yet." },
   editedOutside: (files: string) => `${files} changed outside rei-relay: the next step, approval or save records it in the history.`,
+  folderChanged: (folder: string, cmd: string) => `${folder} changed since it was taken: the checks judged the old take, and redoing them judges it again. Take the folder again (${cmd}) to check it as it is now.`,
   unchecked: "The code in the worktree changed after it was checked: what you'd commit is not what was verified. 'rei-relay run' checks it again.",
   stages: {
     label: "Stages",
@@ -218,6 +221,7 @@ const es: typeof en = {
     next: (step: string, cmd: string) => `Próximo paso: ${step}. Corré ${cmd}`,
     failed: (what: string, detail: string) => `${what}${detail ? `: ${detail}` : ""}`,
     stopped: (why: string) => `Frenado: ${why}`,
+    auditFixIn: (folder: string, cmd: string) => `el audit pidió cambios. Arreglalos en ${folder} y tomala de nuevo (${cmd}). O, si el pedido dejó afuera parte del trabajo, editá TASK.md y el audit juzga de nuevo.`,
   },
   controls: {
     pairNote: "Los botones están apagados en este navegador hasta que lo parees: escribí el código que rei-relay serve mostró en su terminal.",
@@ -297,6 +301,7 @@ const es: typeof en = {
       task: (ev: string) => `Leé ${ev}SOURCE.md y ${ev}TASK.md, y el código de esta carpeta. Ayudame a resolver cada pregunta abierta de TASK.md: un criterio, Out of scope, o un dato para la descripción. No cambies código.`,
       answer: (ev: string) => `Leé ${ev}ANALYSIS.md y ${ev}TASK.md, y el código de esta carpeta. Ayudame a responder las preguntas del análisis; las respuestas van en ${ev}TASK.md. No cambies código.`,
       plan: (ev: string) => `Leé ${ev}TASK.md y ${ev}PLAN.md, y el código de esta carpeta. ¿El plan cubre todos los criterios y toca los archivos correctos? No cambies código.`,
+      review: (ev: string) => `Leé ${ev}TASK.md y ${ev}AUDIT.md, y el código de esta carpeta. Para cada hallazgo decime si es real, y si se arregla en el código o en TASK.md (el pedido dejó afuera ese trabajo). Todavía no cambies código.`,
       failed: (ev: string, log?: string) => `Leé ${ev}steps.tsv${log && log !== "steps.tsv" ? ` y ${ev}${log}` : ""}, y el código de esta carpeta. Decime por qué falló el paso, si viene de este cambio o ya estaba antes, y qué harías. No cambies código.`,
     },
   },
@@ -312,6 +317,7 @@ const es: typeof en = {
   },
   tabs: { summary: "Resumen", docs: "Documentos", change: "Cambio", history: "Historial", empty: "Todavía no hay nada acá." },
   editedOutside: (files: string) => `${files} cambió por fuera de rei-relay: se registra en el historial con el próximo paso, aprobación o guardado.`,
+  folderChanged: (folder: string, cmd: string) => `${folder} cambió desde que se tomó: los chequeos juzgaron la toma vieja, y rehacerlos la juzga otra vez. Tomá de nuevo la carpeta (${cmd}) para revisarla como está ahora.`,
   unchecked: "El código del worktree cambió después de verificarlo: lo que commitearías no es lo que se verificó. 'rei-relay run' lo vuelve a chequear.",
   stages: {
     label: "Etapas",

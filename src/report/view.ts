@@ -28,6 +28,8 @@ export interface RunSource {
   readonly unchecked?: boolean;
   /** TASK.md or PLAN.md changed outside rei-relay, not in the history yet: the next step records it. */
   readonly editedOutside?: readonly string[];
+  /** A review's folder, when its files are no longer the take the checks judged. */
+  readonly folderChanged?: string;
 }
 
 export interface Row extends StepRecord {
@@ -78,7 +80,8 @@ export function stateOf(s: RunSnapshot, t: Text): [string, string] {
     case "wait":
       return ["warn", { task: t.state.approveTask, answer: t.state.answer, plan: t.state.approvePlan }[next.reason]];
     case "stop":
-      return ["bad", t.state.stopped(next.message)];
+      // The message is the CLI's, in English: the page has its own words for the review's stop.
+      return ["bad", t.state.stopped(next.folder ? t.state.auditFixIn(next.folder, `rei-relay retake ${s.key}`) : next.message)];
     case "step": {
       // A step that runs next because it failed is the news, not the command to rerun it.
       const last = [...s.steps].reverse().find((r) => r.step === next.step);

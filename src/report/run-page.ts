@@ -9,7 +9,7 @@ import { esc, inlineMarkdown, renderDiff, renderMarkdown } from "./markdown.js";
 import { fmtSecs, page, pairingBox, pill, resultCls, type Controls, type Links } from "./page.js";
 import type { Text } from "./text.js";
 import { stages, type Stage } from "./stages.js";
-import { answeredAnalysis } from "../domain/next-step.js";
+import { answeredAnalysis, nextStep } from "../domain/next-step.js";
 import { redoable, redoRefusal } from "../domain/redo.js";
 import { criteriaTable, scopeTable, stepsTable, tiles } from "./run-tables.js";
 import * as v from "./view.js";
@@ -106,7 +106,10 @@ function agentBox(run: v.RunSource, t: Text): string {
   const log = failedLog(run.snapshot) ?? (lastStep === "scope" || lastStep === "implement" ? "IMPLEMENT.md" : undefined);
   const failed = !reason && v.stateOf(run.snapshot, t)[0] === "bad";
   if (!reason && !failed) return "";
-  const ask = reason ? t.agent.prompt[reason](a.evidence) : t.agent.prompt.failed(a.evidence, log);
+  // A review the audit stopped: the findings are the question, and the fixes go in that folder.
+  const next = nextStep(run.snapshot);
+  const ask = reason ? t.agent.prompt[reason](a.evidence)
+    : next.kind === "stop" && next.folder ? t.agent.prompt.review(a.evidence) : t.agent.prompt.failed(a.evidence, log);
   const noHub = a.viaHub ? "" : `<p class="mut">${esc(t.agent.noHub)}</p>` +
     `<pre>cd ${esc(a.repo)}\nln -s ~/www/wt-bro .wt-bro\n.wt-bro/wt init</pre>`;
   // Folded: read once, then in the way. Its id keeps it open across reloads once you open it.
@@ -162,6 +165,7 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c
     // While a step runs, the last failure is old news: the step may pass this time. The history
     // keeps it; a new failure shows here again once the step stops.
     (run.busy || startedHere ? "" : `<div class="state ${cls}">${esc(state)}</div>`) +
+    (run.folderChanged && !(run.busy || startedHere) ? `<div class="state warn">${esc(t.folderChanged(run.folderChanged, `rei-relay retake ${m("KEY") || basename(run.dir)}`))}</div>` : "") +
     (run.editedOutside?.length ? `<div class="state warn">${esc(t.editedOutside(run.editedOutside.join(", ")))}</div>` : "") +
     (run.busy || startedHere ? "" : refusedLine(run, t) + why(run, t, links)) + help(run, t) + (run.busy || startedHere ? "" : agentBox(run, t)) +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") +

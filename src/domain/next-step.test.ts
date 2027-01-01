@@ -143,7 +143,7 @@ describe("nextStep: from the approval to the end", () => {
   it("in a review of a folder, says where to fix what the audit asked for, and how to check it again", () => {
     const meta = { ...WT, STEPS: REVIEW, WORKING: "/w/TURN" };
     const n = nextStep(run({ meta, task: READY_TASK, audit: "VERDICT: changes", history: ["intake pass", "worktree pass", "verify pass", "audit fail"] }));
-    expect(n).toEqual({ kind: "stop", message: "the audit asked for changes: fix them in /w/TURN, then: rei-relay retake K; or, if the task left out part of the work, edit TASK.md and the audit judges again" });
+    expect(n).toEqual({ kind: "stop", folder: "/w/TURN", message: "the audit asked for changes: fix them in /w/TURN, then: rei-relay retake K; or, if the task left out part of the work, edit TASK.md and the audit judges again" });
   });
 
   it("in review, a TASK.md edited after the audit is a new contract: the audit judges again", () => {

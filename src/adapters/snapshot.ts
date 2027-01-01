@@ -2,7 +2,7 @@
 // the person's own index (what they staged), branch, HEAD and files never move: reviewing their
 // work must not change it.
 
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -61,6 +61,26 @@ export function snapshot(dir: string, ref: string, previous?: string): string | 
       : git(dir, ["commit-tree", tree, "-p", "HEAD", "-m", WIP_SUBJECT], env);
     if (!commit || git(dir, ["update-ref", ref, commit]) === undefined) return undefined;
     return commit;
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/** Whether <dir>'s files differ from <commit>'s, untracked ones included and ignored ones left out.
+ *  Asked at every redraw of a review's page: a copy of the folder's own index keeps git's file
+ *  stats, so only changed files are read (40 ms on REI), and the folder's index never moves.
+ *  False when git can't tell: a warning must come from a difference, never from a failure. */
+export function changedSince(dir: string, commit: string): boolean {
+  const index = git(dir, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+  const was = git(dir, ["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]);
+  if (!index || !was) return false;
+  const tmp = mkdtempSync(join(tmpdir(), "rei-relay-index-"));
+  const env = { ...process.env, GIT_INDEX_FILE: join(tmp, "index") };
+  try {
+    if (existsSync(index)) copyFileSync(index, join(tmp, "index"));
+    if (git(dir, ["add", "-A", "."], env) === undefined) return false;
+    const now = git(dir, ["write-tree"], env);
+    return now !== undefined && now !== was;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
