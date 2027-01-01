@@ -234,6 +234,9 @@ export const PAGE_JS = `(() => {
     } else if (button.dataset.action === "revert") {
       result = await send(path + "/revert", { file: box.dataset.file });
       if (result[0]) { location.reload(); return; }
+    } else if (button.dataset.action === "retake") {
+      button.disabled = true;
+      result = await send(path + "/retake", {});
     } else if (button.dataset.action === "redo") {
       result = await send(path + "/run", { from: button.dataset.step });
     } else {

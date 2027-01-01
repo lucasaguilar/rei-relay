@@ -131,6 +131,8 @@ export interface Controls {
   readonly redo?: readonly string[];
   /** The files the last scope found outside the plan, waiting for you to accept or revert each. */
   readonly scope?: readonly string[];
+  /** The folder a review takes its work from: it may be taken again, after a fix there. */
+  readonly retake?: string;
 }
 
 /** The index's form for a new run, for a paired browser; undefined on a static report. */

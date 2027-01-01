@@ -58,6 +58,9 @@ export function nextStep(s: RunSnapshot): Next {
   // The audit judged this code and failed. One fix round, then a person decides.
   if (auditAskedChanges(s.audit)) {
     if (inWorkflow(meta, "fix") && lastResult(steps, "fix") === undefined) return step("fix");
+    // A review of a folder is fixed where the work is, then taken again into this same run.
+    const folder = meta.get("WORKING");
+    if (folder) return { kind: "stop", message: `the audit asked for changes: fix them in ${folder}, then: rei-relay retake ${key}` };
     return { kind: "stop", message: "the audit asked for changes: review AUDIT.md yourself" };
   }
   // No verdict (the auditor crashed, timed out, or wrote none): it judged nothing, so it runs again.

@@ -169,6 +169,17 @@ const GATE_FILE: Record<string, string> = { task: "TASK.md", plan: "PLAN.md" };
 
 // The buttons: drawn here, wired by the page's script, decided by app/actions.ts.
 function controls(c: Controls, t: Text): string {
+  return gateControls(c, t) + (c.paired && !c.running ? retakeBox(c, t) : "");
+}
+
+// A review judges one take of the folder: after a fix there, the same run takes it again.
+function retakeBox(c: Controls, t: Text): string {
+  if (!c.retake) return "";
+  return `<div class="controls retake" data-key="${esc(c.key)}"><p class="mut">${esc(t.controls.retakeNote(c.retake))}</p>` +
+    `<button data-action="retake" class="secondary">${esc(t.controls.retake)}</button><div class="msg"></div></div>`;
+}
+
+function gateControls(c: Controls, t: Text): string {
   const k = `data-key="${esc(c.key)}"`;
   if (!c.paired) return pairingBox(t.controls.pairNote, t.controls.pairPlaceholder, t.controls.pair, c.key);
   if (c.running) return `<div class="controls" ${k}><p class="warn">${esc(t.controls.running)}</p></div>`;

@@ -40,7 +40,7 @@ export const uncommitted = (dir: string): number => (git(dir, ["status", "--porc
 
 /** <dir> as it is now as a commit, kept at <ref>: its HEAD when nothing is uncommitted, else its
  *  changed and new files (ignored ones left out) committed on top of HEAD. */
-export function snapshot(dir: string, ref: string): string | undefined {
+export function snapshot(dir: string, ref: string, previous?: string): string | undefined {
   const tmp = mkdtempSync(join(tmpdir(), "rei-relay-index-"));
   // A fixed identity: the person may have none set, and this commit is rei-relay's, not theirs.
   const env = {
@@ -53,6 +53,8 @@ export function snapshot(dir: string, ref: string): string | undefined {
     if (git(dir, ["add", "-A", "."], env) === undefined) return undefined;
     const tree = git(dir, ["write-tree"], env);
     if (!tree) return undefined;
+    // A commit made now differs from an older one by its date alone: compare the files instead.
+    if (previous && tree === git(dir, ["rev-parse", `${previous}^{tree}`])) return previous;
     const commit = tree === git(dir, ["rev-parse", "HEAD^{tree}"])
       ? git(dir, ["rev-parse", "HEAD"])
       : git(dir, ["commit-tree", tree, "-p", "HEAD", "-m", "rei-relay: work in progress, as it was when reviewed"], env);

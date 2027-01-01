@@ -74,6 +74,8 @@ export const gitCli: Vcs = {
   currentBranch: (repo) => git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.trim(),
   commitExists: (repo, ref) => git(repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`).status === 0,
   addWorktree: (repo, args, log) => toLog("git", ["-C", repo, "worktree", "add", ...args], repo, log) === 0,
+  // --force: the copy is rei-relay's, and the take replaces it whole, as a new worktree would.
+  checkoutDetached: (worktree, commit, log) => toLog("git", ["-C", worktree, "checkout", "--force", "--detach", commit], worktree, log) === 0,
   head: (dir) => git(dir, "rev-parse", "HEAD").stdout.trim(),
   mainRepo,
   snapshot,

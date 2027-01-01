@@ -4,6 +4,7 @@
 
 import { approveFromPage, saveFromPage, startRun } from "../app/actions.js";
 import { folderFromPage, newRunFromPage } from "../app/new-from-page.js";
+import { retake } from "../app/retake.js";
 import { acceptOutside, revertOutside } from "../app/scope-actions.js";
 import { Refusal, type Context } from "../app/context.js";
 import type { FolderWindow } from "../adapters/folder-window.js";
@@ -86,7 +87,7 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     }
   }
 
-  const m = /^\/run\/([^/]+)\/(approve|run|save|accept-scope|revert)$/.exec(path);
+  const m = /^\/run\/([^/]+)\/(approve|run|save|accept-scope|revert|retake)$/.exec(path);
   if (!m) return json(404, "not found");
   let key: string;
   try {
@@ -100,6 +101,10 @@ export function post(ctx: Context, req: Request, path: string, state: ServerStat
     }
     if (m[2] === "accept-scope") {
       return json(200, acceptOutside(ctx, key, field(body, "file"), field(body, "reason"), "by hand, in a paired browser"));
+    }
+    if (m[2] === "retake") {
+      if (state.running.has(key)) return json(409, `rei-relay run ${key} is running from a page: take it again once it stops`);
+      return json(200, retake(ctx, key, "by hand, in a paired browser"));
     }
     if (m[2] === "revert") return json(200, revertOutside(ctx, key, field(body, "file"), "by hand, in a paired browser"));
     if (m[2] === "approve") {

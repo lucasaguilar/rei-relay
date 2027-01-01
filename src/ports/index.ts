@@ -44,8 +44,11 @@ export interface Vcs {
   /** The repo, then its worktrees that are on a branch: the folders someone works in. */
   worktrees(repo: string): string[];
   /** <dir> as it is now as a commit (its HEAD, plus what isn't committed), kept at <ref>, with
-   *  nothing of the folder's moved. */
-  snapshot(dir: string, ref: string): string | undefined;
+   *  nothing of the folder's moved. With <previous>, a take with the same files as it is <previous>
+   *  itself, and <ref> stays where it was. */
+  snapshot(dir: string, ref: string, previous?: string): string | undefined;
+  /** Moves a worktree rei-relay made to <commit>, detached; the output goes to <log>. */
+  checkoutDetached(worktree: string, commit: string, log: string): boolean;
   /** The branch the repo's work goes into (main), if git can tell. */
   defaultBranch(repo: string): string | undefined;
   /** The branch <dir>'s branch pushes to, if it has one. */

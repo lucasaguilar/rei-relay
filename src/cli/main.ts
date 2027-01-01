@@ -4,6 +4,7 @@
 
 import { approve, exportRun, status } from "../app/commands.js";
 import { decideAtTerminal } from "../app/scope-actions.js";
+import { retake } from "../app/retake.js";
 import { report } from "../app/report.js";
 import { Refusal, type Context } from "../app/context.js";
 import { runDemo } from "../app/demo.js";
@@ -26,6 +27,7 @@ const USAGE = `Usage:
   rei-relay approve <KEY> <gate>   task | plan   (at a terminal: you type the run's key)
   rei-relay accept-scope <KEY> <file> <why>   a file outside the plan, let in with your reason
   rei-relay revert <KEY> <file>    a file outside the plan, put back as the base has it
+  rei-relay retake <KEY>           a review's folder taken again, as it is now, after you fixed it there
   rei-relay status [<KEY>]
   rei-relay export <KEY>           copy the run's record into the worktree, to commit with the PR
   rei-relay report [<KEY>] [--lang en|es]   an HTML page for the run, or an index of every run
@@ -101,6 +103,10 @@ export function main(argv: string[], ctx: Context = compose()): number {
         return 0;
       case "revert":
         decideAtTerminal(ctx, "revert", args[0] ?? "", args[1] ?? "");
+        return 0;
+      case "retake":
+        if (!args[0]) throw new Refusal("retake: usage: rei-relay retake <KEY>");
+        ctx.output.out(`rei-relay: ${retake(ctx, args[0], "at a terminal")}`);
         return 0;
       case "status":
         status(ctx, args[0]);

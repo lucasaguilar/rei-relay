@@ -139,6 +139,20 @@ describe("nextStep: from the approval to the end", () => {
     const done = nextStep(run({ ...base, history: ["intake pass", "worktree pass", "verify pass", "audit pass"] }));
     expect(done).toEqual({ kind: "done", message: "the audit passed: the branch is ready for your review" });
   });
+
+  it("in a review of a folder, says where to fix what the audit asked for, and how to check it again", () => {
+    const meta = { ...WT, STEPS: REVIEW, WORKING: "/w/TURN" };
+    const n = nextStep(run({ meta, task: READY_TASK, audit: "VERDICT: changes", history: ["intake pass", "worktree pass", "verify pass", "audit fail"] }));
+    expect(n).toEqual({ kind: "stop", message: "the audit asked for changes: fix them in /w/TURN, then: rei-relay retake K" });
+  });
+
+  it("in review, checks the folder again from verify once it is taken again", () => {
+    const base = { meta: { ...WT, STEPS: REVIEW }, task: READY_TASK };
+    const asked = run({ ...base, history: ["intake pass", "worktree pass", "verify pass", "audit fail", "retake pass"] });
+    expect(stepOf(nextStep(asked))).toBe("verify");
+    const passed = run({ ...base, history: ["intake pass", "worktree pass", "verify pass", "audit pass", "retake pass", "verify pass"] });
+    expect(stepOf(nextStep(passed))).toBe("audit");
+  });
 });
 
 describe("nextStep: code that changed outside rei-relay", () => {

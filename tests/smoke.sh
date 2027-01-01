@@ -641,6 +641,24 @@ for s in intake worktree verify audit; do "$RELAY" step WKHEAD "$s" >/dev/null 2
 check "... and --base HEAD reviews only what isn't committed" \
   'grep -q "+by hand, then more" "$T/runs/WKHEAD/change.diff" && ! grep -A1 "^diff --git a/a.txt" "$T/runs/WKHEAD/change.diff" | grep -q "new file mode"'
 check "... and nothing ignored is part of it" '! grep -q node_modules "$T/runs/WORKING/change.diff"'
+
+echo "# retake: a review's folder taken again into the same run, after a fix there"
+check "retake refuses a folder that didn't change since it was taken" \
+  '! "$RELAY" retake WORKING >"$T/rt.out" 2>&1 && grep -q "nothing changed" "$T/rt.out"'
+check "... and a run that reviews no folder" \
+  '! "$RELAY" retake NOREI >"$T/rt.out" 2>&1 && grep -q "review started from a folder" "$T/rt.out"'
+echo "fixed after the audit" >"$T/someones-wt/c.txt"
+STATUS_BEFORE="$(git -C "$T/someones-wt" status --porcelain)"
+"$RELAY" retake WORKING >"$T/rt.out" 2>&1
+WKT="$(sed -n 's/^WORKTREE=//p' "$T/runs/WORKING/meta" | tail -1)"
+check "... takes it again into the run's copy, and records it" \
+  '[[ -f "$WKT/c.txt" ]] && tail -1 "$T/runs/WORKING/steps.tsv" | grep -q "	retake	pass	0	.*taken again (at a terminal)"'
+check "... leaving the folder as it was" '[[ "$(git -C "$T/someones-wt" status --porcelain)" == "$STATUS_BEFORE" ]]'
+check "... and the ref follows the new take" '[[ "$(git -C "$T/repo" rev-parse refs/rei-relay/WORKING)" == "$(git -C "$WKT" rev-parse HEAD)" ]]'
+expect_pass "... verify runs again, on the new take" WORKING verify
+"$RELAY" step WORKING audit >/dev/null 2>&1 || true
+check "... and the audit reads the new take" 'grep -q "+fixed after the audit" "$T/runs/WORKING/change.diff"'
+rm -f "$T/someones-wt/c.txt"
 git -C "$T/someones-wt" checkout -q -- a.txt; rm -rf "$T/someones-wt/b.txt" "$T/someones-wt/node_modules"
 check "--working reviews a clean folder's commits: work already committed is work too" \
   '"$RELAY" new WKCLEAN --repo "$T/someones-wt" --text x --working >/dev/null 2>&1 && [[ "$(git -C "$T/repo" rev-parse refs/rei-relay/WKCLEAN)" == "$(git -C "$T/someones-wt" rev-parse HEAD)" ]]'
