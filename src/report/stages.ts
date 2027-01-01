@@ -59,6 +59,7 @@ export function stages(s: RunSnapshot, busy: boolean): Stage[] {
       // after it run again on the fixed code.
       state = i > at && name !== "fix" ? "stale" : "done";
     }
-    return { name, who, state, detail };
+    // The step running again isn't what its last run said: that failure is history until it ends.
+    return { name, who, state, detail: state === "running" ? "" : detail };
   });
 }

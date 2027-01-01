@@ -54,7 +54,9 @@ function stagePanel(run: v.RunSource, t: Text, s: Stage, label: string, who: str
     : "";
   return `<div class="stage-panel" id="stage-${esc(s.name)}"><a class="close" href="#stages">×</a>` +
     `<p><b>${esc(label)}</b> · ${esc(who)} · ${esc(t.stages.state[s.state] ?? s.state)}${s.detail ? `: ${esc(s.detail)}` : ""}</p>` +
-    (ev ? `<p><a href="#${esc(ev)}">${esc(t.stages.evidence)}</a></p>` : "") +
+    // Evidence only once the step ran: before, the link would lead to nothing, or to an old file.
+    (ev && ran ? `<p><a href="#${esc(ev)}">${esc(t.stages.evidence)}</a></p>` : "") +
+    (!ran && s.state !== "running" ? `<p class="mut">${esc(t.stages.notYet)}</p>` : "") +
     (again ? `<p class="mut">${esc(t.stages.redoNote)}</p><pre class="cmd">rei-relay run ${esc(key)} --from ${esc(s.name)}</pre>${button}` : "") +
     (why ? `<p class="mut">${esc(why)}</p>` : "") +
     // A blocked analysis is answered in TASK.md: edited right here, where the questions are.
@@ -156,8 +158,12 @@ function header(run: v.RunSource, rs: readonly v.Row[], t: Text, links: Links, c
     (m("WORKFLOW") ? ` · workflow <code>${esc(m("WORKFLOW"))}</code>` : "") +
     (last ? ` · ${t.lastStep} ${esc(last.step)} ${pill(resultCls(last.result), last.result)}` : "") + `</div>` +
     whereLine(m("REPO"), run.where, t) +
-    moving(run, t, startedHere) + `<div class="state ${cls}">${esc(state)}</div>` +
-    (run.editedOutside?.length ? `<div class="state warn">${esc(t.editedOutside(run.editedOutside.join(", ")))}</div>` : "") + refusedLine(run, t) + why(run, t, links) + help(run, t) + agentBox(run, t) +
+    moving(run, t, startedHere) +
+    // While a step runs, the last failure is old news: the step may pass this time. The history
+    // keeps it; a new failure shows here again once the step stops.
+    (run.busy || startedHere ? "" : `<div class="state ${cls}">${esc(state)}</div>`) +
+    (run.editedOutside?.length ? `<div class="state warn">${esc(t.editedOutside(run.editedOutside.join(", ")))}</div>` : "") +
+    (run.busy || startedHere ? "" : refusedLine(run, t) + why(run, t, links)) + help(run, t) + (run.busy || startedHere ? "" : agentBox(run, t)) +
     (run.unchecked ? `<div class="state bad">${esc(t.unchecked)}</div>` : "") +
     stageBar(run, t, c);
 }

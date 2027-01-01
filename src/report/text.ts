@@ -147,6 +147,7 @@ const en = {
     approvePlan: "approve plan",
     you: "you",
     evidence: "Its evidence, below",
+    notYet: "It hasn't run yet: no evidence so far.",
     redoNote: "To run this step again and go on from it, until the next approval, a failure or the end:",
     redo: (step: string) => `Run ${step} again and go on`,
     state: {
@@ -310,6 +311,7 @@ const es: typeof en = {
     approvePlan: "aprobar plan",
     you: "vos",
     evidence: "Su evidencia, más abajo",
+    notYet: "Todavía no corrió: no hay evidencia.",
     redoNote: "Para correr este paso de nuevo y seguir desde ahí, hasta la próxima aprobación, una falla o el final:",
     redo: (step: string) => `Rehacer ${step} y seguir`,
     state: {
