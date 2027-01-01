@@ -67,18 +67,34 @@ export class CliAgents implements Agents {
 
   prepareWorktree(agent: string, configFrom: string, worktree: string): string[] {
     if (agent !== "rei") return [];
+    this.refreshConfig(agent, configFrom, worktree);
+    // REI also keeps its state in .rei/ while it works: the folder is REI's, never part of the change.
+    return [".rei/"];
+  }
+
+  refreshConfig(agent: string, configFrom: string, worktree: string): boolean {
+    if (agent !== "rei") return false;
     // .rei/ is git-ignored, so a new worktree has no REI config and every rei call in it fails with
     // "no configuration found". Copy <configFrom>'s (the folder the run started from), without
-    // REI_WORKSPACE_PATH: that line points at that folder, and REI must work on the worktree. REI also keeps its state in
-    // .rei/ while it works: the folder is REI's, never part of the change.
+    // REI_WORKSPACE_PATH: that line points at that folder, and REI must work on the worktree.
+    // Copied again whenever it changed there: a person who switches models switches them in their
+    // folder, not in rei-relay's copy.
     const from = join(configFrom, ".rei", ".env");
     const to = join(worktree, ".rei", ".env");
-    if (existsSync(from) && !existsSync(to)) {
-      const env = readFileSync(from, "utf8").split("\n").filter((l) => !l.startsWith("REI_WORKSPACE_PATH="));
-      mkdirSync(join(worktree, ".rei"), { recursive: true });
-      writeFileSync(to, env.join("\n"));
+    if (!existsSync(from)) return false;
+    const env = readFileSync(from, "utf8").split("\n").filter((l) => !l.startsWith("REI_WORKSPACE_PATH=")).join("\n");
+    if (existsSync(to) && readFileSync(to, "utf8") === env) return false;
+    mkdirSync(join(worktree, ".rei"), { recursive: true });
+    writeFileSync(to, env);
+    return true;
+  }
+
+  explainFailure(agent: string, errors: string, folder: string): string | undefined {
+    if (agent === "rei" && /no configuration found/.test(errors)) {
+      return `REI has no configuration in ${folder}: .rei/.env is missing (git ignores it, so a new worktree lacks it). ` +
+        "Copy the repo's .rei/.env there, or run `rei --config` in that folder";
     }
-    return [".rei/"];
+    return undefined;
   }
 
   run(call: AgentCall): Exit {

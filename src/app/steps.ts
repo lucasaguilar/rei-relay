@@ -37,15 +37,33 @@ function worktreeOf(ctx: Context, run: RunStore): string {
 }
 
 /** Runs the step's agent. Undefined when it worked, or the failure to record. */
+/**
+ * Where the agents' config comes from: the folder the run was started from, as intake used it. The
+ * main checkout may name another model, one the backend no longer serves.
+ */
+function configSource(ctx: Context, meta: ReadonlyMap<string, string>): string {
+  const folder = meta.get("FOLDER") || meta.get("WORKING");
+  return folder && ctx.files.isDir(folder) ? folder : meta.get("REPO") ?? "";
+}
+
 function callAgent(ctx: Context, run: RunStore, step: StepName, out: string, workspace: string, prompt: string): StepResult | undefined {
-  const agent = agentOf(run.meta(), step);
+  const meta = run.meta();
+  const agent = agentOf(meta, step);
+  const from = configSource(ctx, meta);
+  const inCopy = workspace === meta.get("WORKTREE");
+  if (inCopy && ctx.agents.refreshConfig(agent, from, workspace)) {
+    run.appendStep({ at: ctx.clock.nowIso(), step: "config", result: "pass", seconds: 0, detail: `${agent}'s config taken again from ${from}: it changed there` });
+  }
   const limit = limitSeconds(setting(ctx, AGENT_LIMIT.name), AGENT_LIMIT.defaultMinutes);
   const code = ctx.agents.run({
     agent, step, mode: modeOf(step), workspace, promptFile: prompt, outFile: run.path(out), errFile: run.path(`logs/${step}.err`),
     limitSeconds: limit,
   });
   if (code === TIMED_OUT) return fail(`${agent} did not finish in ${forHumans(limit ?? 0)} (${AGENT_LIMIT.name}): stopped, with every process it started`);
-  return code === 0 ? undefined : fail(`${agent} failed, see logs/${step}.err`);
+  if (code === 0) return undefined;
+  // Not set up is the person's to fix, in the folder the config comes from: say what and where.
+  const why = ctx.agents.explainFailure(agent, run.read(`logs/${step}.err`) ?? "", inCopy ? from : workspace);
+  return fail(why ?? `${agent} failed, see logs/${step}.err`);
 }
 
 const text = (run: RunStore, file: string): string => run.read(file) ?? "";
@@ -108,11 +126,7 @@ function worktree(ctx: Context, run: RunStore): StepResult {
     if (!ctx.vcs.addWorktree(repo, ["-b", `feat/${key}`, wt, base], log)) throw new Refusal("could not create the worktree, see logs/worktree.out");
   }
   // Each agent sets the worktree up for itself, and says which of its folders aren't the change.
-  // The agents' config comes from the folder the run was started from, as intake's did: the main
-  // checkout may name another model, one the backend no longer serves.
-  const folder = meta.get("FOLDER") || meta.get("WORKING");
-  const configFrom = folder && ctx.files.isDir(folder) ? folder : repo;
-  const ignored = [...new Set(agentsOfRun(meta).flatMap((agent) => ctx.agents.prepareWorktree(agent, configFrom, wt)))];
+  const ignored = [...new Set(agentsOfRun(meta).flatMap((agent) => ctx.agents.prepareWorktree(agent, configSource(ctx, meta), wt)))];
   linkNodeModules(ctx, repo, wt);
   run.appendMeta("IGNORE", ignored.join(" "));
   run.appendMeta("WORKTREE", wt);

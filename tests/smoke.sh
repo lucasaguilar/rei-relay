@@ -18,6 +18,7 @@ echo "\$1" >>"$T/state/rei-subcommands"
 [[ "\$prompt" == "Turn the source"* ]] && pwd -P >"$T/state/intake-cwd"
 case "\$prompt" in
   "Implement the approved plan"*) date +%s%N >>a.txt; echo "rei implemented" ;;
+  "Turn the source"*NOCONFIG*) echo "rei: no configuration found for \$(pwd). Run \\\`rei --config\\\` in a terminal to set it up." >&2; exit 1 ;;
   "Turn the source"*CANTREACH*) printf '\\033[33m⚠️  cannot reach lmstudio server\\033[0m\\n' >&2; exit 1 ;;
   "Turn the source"*DRAFTME*) printf '# K: t\n\nSTATUS: draft\n\n## Acceptance criteria\n- [ ] AC1: a.txt exists\n' ;;
   "Turn the source"*) printf '# K: t\n\nSTATUS: ready\n\n## Acceptance criteria\n- [ ] AC1: a.txt exists\n' ;;
@@ -676,7 +677,15 @@ check "... and the folder as it is when the copy is made, not as it was when the
   '[[ -f "$SW/later.txt" ]] && tail -1 "$T/runs/SAMENAME/steps.tsv" | grep -q "changed since the run was created"'
 check "... and its agents the config of the folder it was taken from, as intake had, not the main checkout's" \
   'grep -qx "MODEL=loaded" "$SW/.rei/.env"'
+printf 'MODEL=swapped\n' >"$T/worktrees/SAMENAME/.rei/.env"
+"$RELAY" step SAMENAME verify >/dev/null 2>&1 || true; "$RELAY" step SAMENAME audit >/dev/null 2>&1 || true
+check "... taken again before an agent step when it changed in the folder, and recorded" \
+  'grep -qx "MODEL=swapped" "$SW/.rei/.env" && grep -q "	config	pass	0	rei.s config taken again from $T/worktrees/SAMENAME" "$T/runs/SAMENAME/steps.tsv"'
 rm -rf "$T/repo/.rei"
+"$RELAY" new NOCONF --repo "$T/repo" --text "NOCONFIG x" >/dev/null 2>&1
+"$RELAY" step NOCONF intake >/dev/null 2>&1 || true
+check "an agent with no configuration in the folder says which file is missing and how to set it up" \
+  'tail -1 "$T/runs/NOCONF/steps.tsv" | grep -q "intake	fail.*\.rei/\.env.*rei --config"'
 git -C "$T/someones-wt" checkout -q -- a.txt; rm -rf "$T/someones-wt/b.txt" "$T/someones-wt/node_modules"
 check "--working reviews a clean folder's commits: work already committed is work too" \
   '"$RELAY" new WKCLEAN --repo "$T/someones-wt" --text x --working >/dev/null 2>&1 && [[ "$(git -C "$T/repo" rev-parse refs/rei-relay/WKCLEAN)" == "$(git -C "$T/someones-wt" rev-parse HEAD)" ]]'

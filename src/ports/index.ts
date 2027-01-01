@@ -92,6 +92,10 @@ export interface Agents {
    * folders that are the agent's own, not the change: scope and the diff leave them out.
    */
   prepareWorktree(agent: string, configFrom: string, worktree: string): string[];
+  /** Gives the worktree <configFrom>'s config for <agent> again, if it changed there. True when it did. */
+  refreshConfig(agent: string, configFrom: string, worktree: string): boolean;
+  /** What a person must do, when <agent>'s error output shows it isn't set up in <folder>. */
+  explainFailure(agent: string, errors: string, folder: string): string | undefined;
 }
 
 export interface Shell {
