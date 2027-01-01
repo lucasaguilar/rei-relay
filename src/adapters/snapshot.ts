@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { WIP_SUBJECT } from "../domain/outside-work.js";
 
 function git(dir: string, args: string[], env: NodeJS.ProcessEnv = process.env): string | undefined {
   const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env });
@@ -57,7 +58,7 @@ export function snapshot(dir: string, ref: string, previous?: string): string | 
     if (previous && tree === git(dir, ["rev-parse", `${previous}^{tree}`])) return previous;
     const commit = tree === git(dir, ["rev-parse", "HEAD^{tree}"])
       ? git(dir, ["rev-parse", "HEAD"])
-      : git(dir, ["commit-tree", tree, "-p", "HEAD", "-m", "rei-relay: work in progress, as it was when reviewed"], env);
+      : git(dir, ["commit-tree", tree, "-p", "HEAD", "-m", WIP_SUBJECT], env);
     if (!commit || git(dir, ["update-ref", ref, commit]) === undefined) return undefined;
     return commit;
   } finally {

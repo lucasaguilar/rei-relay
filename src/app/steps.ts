@@ -1,6 +1,7 @@
 // What each step does once its gate let it through (gates.ts decides whether it may run). A step
 // passes or fails on files and exit codes, never on what an agent says about itself.
 
+import { outsideWork, WIP_SUBJECT } from "../domain/outside-work.js";
 import { lockfiles } from "../domain/lockfiles.js";
 import { acceptedOutside } from "../domain/scope-decisions.js";
 import { join } from "node:path";
@@ -232,6 +233,17 @@ function scope(ctx: Context, run: RunStore): StepResult {
   return pass(outside.length ? `${changed.length} files, ${outside.length} accepted outside it` : `${changed.length} files, all in the plan`);
 }
 
+/** For a change written outside rei-relay: what it is made of, the folder's commits and its work in progress. */
+function outsideClaims(ctx: Context, meta: ReadonlyMap<string, string>, base: string): string {
+  const folder = meta.get("WORKING");
+  const head = meta.get("BRANCH");
+  if (!folder || !head) return "None: the change was written outside rei-relay.\n";
+  const repo = meta.get("REPO") ?? "";
+  const commits = ctx.vcs.commits(repo, base, head);
+  const wip = commits.find((c) => c.subject === WIP_SUBJECT);
+  return outsideWork(folder, commits, wip ? ctx.vcs.filesOf(repo, wip.sha) : []);
+}
+
 function audit(ctx: Context, run: RunStore): StepResult {
   const wt = worktreeOf(ctx, run);
   const meta = run.meta();
@@ -244,7 +256,7 @@ function audit(ctx: Context, run: RunStore): StepResult {
   // The implementer's own reports, for the auditor to check rather than trust.
   let claims = run.read("IMPLEMENT.md") ?? "";
   if (run.exists("FIX.md")) claims += `\nAfter the fix round:\n${text(run, "FIX.md")}`;
-  if (claims.length === 0) claims = "None: the change was written outside rei-relay.\n";
+  if (claims.length === 0) claims = outsideClaims(ctx, meta, base);
   run.write("claims.md", claims);
   const accepted = [...acceptedOutside(run.snapshot().steps)];
   // The auditor judges these files too, knowing a person let them in and why.

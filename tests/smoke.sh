@@ -637,6 +637,8 @@ expect_pass "--working: verify sees the new file" WORKING verify
 # a.txt is the branch's own commit: against the main branch it is a new file, edited since.
 check "... the change is everything new against the main branch: the branch's commits and what isn't committed" \
   'grep -q "+brand new" "$T/runs/WORKING/change.diff" && grep -A1 "^diff --git a/a.txt" "$T/runs/WORKING/change.diff" | grep -q "new file mode" && grep -q "+by hand, then more" "$T/runs/WORKING/change.diff"'
+check "... and the auditor is told which part is the folder's commits and which isn't committed yet" \
+  'grep -q "not committed yet" "$T/runs/WORKING/logs/audit.prompt" && grep -q "^- b.txt" "$T/runs/WORKING/logs/audit.prompt" && ! grep -q "work in progress, as it was" "$T/runs/WORKING/logs/audit.prompt"'
 "$RELAY" new WKHEAD --repo "$T/someones-wt" --text x --verify true --working --base HEAD >/dev/null 2>&1
 for s in intake worktree verify audit; do "$RELAY" step WKHEAD "$s" >/dev/null 2>&1 || true; done
 check "... and --base HEAD reviews only what isn't committed" \

@@ -5,6 +5,7 @@
 import type { Mode } from "../domain/agents.js";
 import type { IndexEntry } from "../domain/run-index.js";
 import type { Meta, StepRecord } from "../domain/run-files.js";
+import type { Commit } from "../domain/outside-work.js";
 import type { RunSnapshot } from "../domain/snapshot.js";
 
 /** One run's folder: its meta, history and the files agents and checks write. */
@@ -57,6 +58,10 @@ export interface Vcs {
   /** How many files in <dir> are changed or new and not committed. */
   uncommitted(dir: string): number;
   mergeBase(repo: string, a: string, b: string): string;
+  /** The commits reachable from <head> and not from <base>, oldest first. */
+  commits(repo: string, base: string, head: string): Commit[];
+  /** The files a commit changed against its parent. */
+  filesOf(repo: string, sha: string): string[];
   /** Tracked and untracked files changed since <base>, but none under the <ignored> folders. */
   changedFiles(worktree: string, base: string, ignored: readonly string[]): string[];
   fullDiff(worktree: string, base: string, ignored: readonly string[]): string;

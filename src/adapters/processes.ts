@@ -85,6 +85,9 @@ export const gitCli: Vcs = {
   commitsSince,
   uncommitted,
   mergeBase: (repo, a, b) => git(repo, "merge-base", a, b).stdout.trim(),
+  commits: (repo, base, head) => lines(git(repo, "log", "--reverse", "--format=%h %s", `${base}..${head}`).stdout)
+    .map((l) => ({ sha: l.slice(0, l.indexOf(" ")), subject: l.slice(l.indexOf(" ") + 1) })),
+  filesOf: (repo, sha) => lines(git(repo, "show", "--name-only", "--format=", sha).stdout),
   setAside,
   putBack,
   discardAside,
