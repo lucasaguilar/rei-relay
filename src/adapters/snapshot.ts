@@ -66,24 +66,48 @@ export function snapshot(dir: string, ref: string, previous?: string): string | 
   }
 }
 
-/** Whether <dir>'s files differ from <commit>'s, untracked ones included and ignored ones left out.
- *  Asked at every redraw of a review's page: a copy of the folder's own index keeps git's file
- *  stats, so only changed files are read (40 ms on REI), and the folder's index never moves.
- *  False when git can't tell: a warning must come from a difference, never from a failure. */
-export function changedSince(dir: string, commit: string): boolean {
-  const index = git(dir, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
-  const was = git(dir, ["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]);
-  if (!index || !was) return false;
+/** <dir>'s files as a tree, untracked ones included and ignored ones left out, through a temporary
+ *  index: seeded with a copy of the folder's own (fast: git's file stats spare the unchanged files)
+ *  or with HEAD alone (every file read). The folder's index never moves. */
+function folderTree(dir: string, seed: "index" | "head"): string | undefined {
   const tmp = mkdtempSync(join(tmpdir(), "rei-relay-index-"));
   const env = { ...process.env, GIT_INDEX_FILE: join(tmp, "index") };
   try {
-    if (existsSync(index)) copyFileSync(index, join(tmp, "index"));
-    if (git(dir, ["add", "-A", "."], env) === undefined) return false;
-    const now = git(dir, ["write-tree"], env);
-    return now !== undefined && now !== was;
+    if (seed === "head") {
+      if (git(dir, ["read-tree", "HEAD"], env) === undefined) return undefined;
+    } else {
+      const index = git(dir, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+      if (index && existsSync(index)) copyFileSync(index, join(tmp, "index"));
+    }
+    if (git(dir, ["add", "-A", "."], env) === undefined) return undefined;
+    return git(dir, ["write-tree"], env);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+// The slow answer for each quick one that differed: asked at every redraw, it is read once.
+const confirmed = new Map<string, boolean>();
+
+/** Whether <dir>'s files differ from <commit>'s, untracked ones included and ignored ones left out.
+ *  Asked at every redraw of a review's page, so the folder's own index answers first (40 ms on
+ *  REI). Its file stats can miss nothing but can lie the other way: a file written twice within one
+ *  tick of the disk's clock keeps the stats of the first write, and git trusts its old content (a
+ *  test caught it 14 times in 150 under load). So a difference is confirmed by reading every file,
+ *  as the take itself was made. False when git can't tell: a warning must come from a difference. */
+export function changedSince(dir: string, commit: string): boolean {
+  const was = git(dir, ["rev-parse", "--verify", "--quiet", `${commit}^{tree}`]);
+  if (!was) return false;
+  const quick = folderTree(dir, "index");
+  if (!quick || quick === was) return false;
+  const key = `${dir}\0${was}\0${quick}`;
+  const known = confirmed.get(key);
+  if (known !== undefined) return known;
+  const slow = folderTree(dir, "head");
+  const changed = slow !== undefined && slow !== was;
+  if (confirmed.size > 200) confirmed.clear();
+  confirmed.set(key, changed);
+  return changed;
 }
 
 /** The folders of a repo you work in: the repo, then its worktrees that are on a branch. A detached
