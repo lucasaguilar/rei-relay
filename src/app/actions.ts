@@ -10,7 +10,7 @@ import { Refusal, setting, type Context } from "./context.js";
 import { busyMessage } from "../domain/run-lock.js";
 import { holderOf, withRunLock } from "./run-lock.js";
 import { findRun } from "./run-step.js";
-import { retakeFolder } from "./retake.js";
+import { retakeFolder, retakeOffered } from "./retake.js";
 import { toDecide } from "./scope-actions.js";
 import { noticeOutsideEdits, recordDocsSeen, textHash } from "./tree.js";
 
@@ -68,7 +68,7 @@ export function controlsFor(ctx: Context, key: string, paired: boolean, startedH
   const editable = editableFiles(ctx, key).map((file) => ({ file, hash: textHash(run.read(file) ?? "") }));
   const redo = redoable(run.snapshot(), gateOptions(ctx));
   const scope = toDecide(run);
-  const folder = retakeFolder(run);
+  const folder = retakeOffered(run.snapshot().steps) ? retakeFolder(run) : undefined;
   const common = { key, paired, running, editable, redo, scope, ...(folder ? { retake: folder } : {}) };
   if (!o) return common;
   if (o.kind === "run") return { ...common, canRun: true };

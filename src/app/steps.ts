@@ -73,8 +73,20 @@ function worktree(ctx: Context, run: RunStore): StepResult {
   const key = meta.get("KEY") ?? "";
   const repo = meta.get("REPO") ?? "";
   const base = meta.get("BASE") ?? "";
-  const branch = meta.get("BRANCH");
+  let branch = meta.get("BRANCH");
   const log = run.path("logs/worktree.out");
+  // A review of a folder judges it as it is when the copy is made: a fix made after the run was
+  // created, before anything ran, belongs in it. Nothing judged the old take, so nothing to void.
+  const working = meta.get("WORKING");
+  let took = "";
+  if (branch && working && ctx.files.isDir(working)) {
+    const now = ctx.vcs.snapshot(working, `refs/rei-relay/${key}`, branch);
+    if (now && now !== branch) {
+      run.appendMeta("BRANCH", now);
+      took = ` (${working} taken as it is now: it changed since the run was created)`;
+      branch = now;
+    }
+  }
   const plain = () => freeFolder(ctx, join(expandPath(setting(ctx, "RELAY_WORKTREES_DIR", DEFAULT_WORKTREES_DIR), repo, ctx.paths.userHome), key));
   let wt: string;
   if (branch) {
@@ -106,7 +118,7 @@ function worktree(ctx: Context, run: RunStore): StepResult {
   run.appendMeta("WORKTREE", wt);
   // The audit diffs against this commit, so later moves of the base branch don't leak into it.
   run.appendMeta("BASE_SHA", branch ? ctx.vcs.mergeBase(repo, base, branch) : ctx.vcs.head(wt));
-  return pass(wt);
+  return pass(wt + took);
 }
 
 /**

@@ -15,6 +15,14 @@ export const retakeFolder = (run: RunStore): string | undefined => run.meta().ge
 
 const short = (sha: string): string => sha.slice(0, 7);
 
+const CHECKS = ["verify", "audit"];
+
+/**
+ * Offered once verify or the audit judged a take. Before that there is nothing to take again for:
+ * the worktree step takes the folder as it is when the copy is made.
+ */
+export const retakeOffered = (steps: readonly { step: string }[]): boolean => steps.some((s) => CHECKS.includes(s.step));
+
 /** Takes the reviewed folder again, as it is now. <how> says who asked, for the history. */
 export function retake(ctx: Context, key: string, how: string): string {
   const run = ctx.openRun(findRun(ctx, key));

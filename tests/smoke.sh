@@ -666,10 +666,14 @@ mkdir -p "$T/repo/.rei" "$T/worktrees/SAMENAME/.rei"
 printf '*\n' >"$T/repo/.rei/.gitignore"; printf 'MODEL=main\n' >"$T/repo/.rei/.env"
 printf '*\n' >"$T/worktrees/SAMENAME/.rei/.gitignore"; printf 'MODEL=loaded\n' >"$T/worktrees/SAMENAME/.rei/.env"
 "$RELAY" new SAMENAME --repo "$T/worktrees/SAMENAME" --text x --verify true --working >/dev/null 2>&1
-"$RELAY" step SAMENAME intake >/dev/null 2>&1 || true; "$RELAY" step SAMENAME worktree >"$T/out" 2>&1 || true
+"$RELAY" step SAMENAME intake >/dev/null 2>&1 || true
+echo "after the run was created" >"$T/worktrees/SAMENAME/later.txt"
+"$RELAY" step SAMENAME worktree >"$T/out" 2>&1 || true
 SW="$(sed -n 's/^WORKTREE=//p' "$T/runs/SAMENAME/meta")"
 check "a review named like the worktree it reviews gets its copy under another name" \
   '[[ -n "$SW" && "$SW" != "$T/worktrees/SAMENAME" && -f "$SW/same.txt" ]] && [[ "$(git -C "$T/worktrees/SAMENAME" branch --show-current)" == manual/same ]]'
+check "... and the folder as it is when the copy is made, not as it was when the run was created" \
+  '[[ -f "$SW/later.txt" ]] && tail -1 "$T/runs/SAMENAME/steps.tsv" | grep -q "changed since the run was created"'
 check "... and its agents the config of the folder it was taken from, as intake had, not the main checkout's" \
   'grep -qx "MODEL=loaded" "$SW/.rei/.env"'
 rm -rf "$T/repo/.rei"
